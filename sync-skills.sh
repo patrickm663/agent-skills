@@ -14,7 +14,9 @@
 #   - an agent counts as installed only if its config folder already exists
 #     (each agent creates it on first run), unless named with --agents;
 #   - folders are only created inside an installed agent's config folder;
-#   - existing real files and folders are never replaced, only reported.
+#   - existing real files and folders are never replaced, only reported;
+#   - the repository's commit-msg hook is enabled (core.hooksPath=.githooks)
+#     only when that setting is unset and .git/hooks holds no hooks of yours.
 #
 # Config folders honour the agents' own overrides where they have one:
 #   Claude Code  ${CLAUDE_CONFIG_DIR:-~/.claude}
@@ -26,7 +28,7 @@ set -euo pipefail
 ALL_AGENTS="claude cursor codex agy"
 
 usage() {
-  sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,/^set -euo pipefail$/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'
 }
 
 REQUESTED=""
@@ -195,7 +197,41 @@ if wants agy; then
   STATUS_agy="$agy_json; $plugin_links plugin link(s); $SHARED_STATUS"
 fi
 
+# Repository hook: point core.hooksPath at the tracked .githooks/ folder so the
+# clean-commits check runs on every commit. Never override a setting the user
+# chose, and never silently disable hooks they keep in .git/hooks.
+HOOK_STATUS="skipped (no .githooks/ folder)"
+if [[ -d "$REPO/.githooks" ]]; then
+  if ! command -v git > /dev/null 2>&1; then
+    HOOK_STATUS="skipped (git not installed)"
+  elif ! top="$(git -C "$REPO" rev-parse --show-toplevel 2> /dev/null)" \
+       || [[ "$(cd "$top" && pwd -P)" != "$REPO" ]]; then
+    HOOK_STATUS="skipped (not a git clone)"
+  else
+    current="$(git -C "$REPO" config --local --get core.hooksPath || true)"
+    own_hooks=""
+    hooks_dir="$(cd "$REPO" && git rev-parse --git-path hooks)"
+    [[ "$hooks_dir" == /* ]] || hooks_dir="$REPO/$hooks_dir"
+    for h in "$hooks_dir"/*; do
+      if [[ -f "$h" && -x "$h" && "$h" != *.sample ]]; then own_hooks="$own_hooks $(basename "$h")"; fi
+    done
+    if [[ "$current" == ".githooks" ]]; then
+      HOOK_STATUS="commit-msg hook enabled"
+    elif [[ -n "$current" ]]; then
+      warn "core.hooksPath is already '$current'; not changing it (use .githooks to enable the commit-msg hook)"
+      HOOK_STATUS="skipped (core.hooksPath is '$current')"
+    elif [[ -n "$own_hooks" ]]; then
+      warn "your own hooks in $hooks_dir (${own_hooks# }) would stop running; not enabling .githooks"
+      HOOK_STATUS="skipped (existing hooks in .git/hooks)"
+    else
+      git -C "$REPO" config --local core.hooksPath .githooks
+      HOOK_STATUS="commit-msg hook enabled (core.hooksPath=.githooks)"
+    fi
+  fi
+fi
+
 echo "Repository: $REPO ($TOTAL skills)"
+echo "Git hook:   $HOOK_STATUS"
 echo "-------------------------------------------------------------"
 status_of() {
   case "$1" in

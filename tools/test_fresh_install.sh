@@ -93,5 +93,25 @@ check "creates Claude Code's skills folder" [ "$(linked_skills "$H/.claude/skill
 check "leaves other agents alone" absent "$H/.cursor"
 check "rejects an unknown agent" "$BASH_BIN" -c '! env HOME="$1" "$BASH_BIN" "$1/.agents/sync-skills.sh" --agents nope >/dev/null 2>&1' _ "$H"
 
+echo "== 7. commit-msg hook"
+hooks_path() { git -C "$1" config --local --get core.hooksPath || true; }
+H="$WORK/h7a"; copy_repo "$H/.agents"
+check "not a git clone: script succeeds" sync "$H" "$H/.agents"
+check "not a git clone: hook step skipped" grep -q "skipped (not a git clone)" "$WORK/last.log"
+H="$WORK/h7b"; copy_repo "$H/.agents"; git -C "$H/.agents" init -q
+check "fresh clone: script succeeds" sync "$H" "$H/.agents"
+check "fresh clone: core.hooksPath set to .githooks" [ "$(hooks_path "$H/.agents")" = ".githooks" ]
+check "fresh clone: rerun keeps it" sync "$H" "$H/.agents"
+H="$WORK/h7c"; copy_repo "$H/.agents"; git -C "$H/.agents" init -q
+git -C "$H/.agents" config core.hooksPath my-hooks
+check "custom hooksPath: script succeeds" sync "$H" "$H/.agents"
+check "custom hooksPath: left as it was" [ "$(hooks_path "$H/.agents")" = "my-hooks" ]
+check "custom hooksPath: reported" grep -q "core.hooksPath is already 'my-hooks'" "$WORK/last.log"
+H="$WORK/h7d"; copy_repo "$H/.agents"; git -C "$H/.agents" init -q
+printf '#!/bin/sh\nexit 0\n' > "$H/.agents/.git/hooks/pre-commit"; chmod +x "$H/.agents/.git/hooks/pre-commit"
+check "own hooks: script succeeds" sync "$H" "$H/.agents"
+check "own hooks: core.hooksPath not set" [ -z "$(hooks_path "$H/.agents")" ]
+check "own hooks: reported" grep -q "pre-commit" "$WORK/last.log"
+
 echo
 if [[ "$FAILS" -eq 0 ]]; then echo "All fresh-install checks passed"; else echo "$FAILS check(s) failed"; exit 1; fi

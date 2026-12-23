@@ -112,7 +112,7 @@ bash ~/.agents/sync-skills.sh
 
 Run the script as `bash sync-skills.sh` rather than `./sync-skills.sh`. On Termux, `/usr/bin/env` exists only while `termux-exec` is active, so calling the script directly can fail with `bad interpreter`. It works with any bash from 3.2 onwards, so macOS's built-in shell is fine.
 
-The script makes no assumptions about what is installed. It wires up an agent only if that agent's config folder already exists, which each agent creates the first time it runs; everything else is reported as skipped and left untouched. It never replaces a real file or folder, only symlinks, and it reports any conflict it finds. Rerunning it is always safe.
+The script makes no assumptions about what is installed. It wires up an agent only if that agent's config folder already exists, which each agent creates the first time it runs; everything else is reported as skipped and left untouched. It never replaces a real file or folder, only symlinks, and it reports any conflict it finds. It also enables the repository's [commit-msg hook](#adding-or-editing-a-skill) when it can do so without overriding your own git settings. Rerunning it is always safe.
 
 | Agent | Detected by | What the script does |
 | --- | --- | --- |
@@ -197,7 +197,7 @@ To keep a skill installed locally without publishing it, add its folder to `.git
 
 The same checks run in CI on every push and pull request, so a stale catalogue or a malformed frontmatter block will fail the build rather than slip through silently.
 
-Commits follow the `Type: subject` convention described in the [`clean-commits`](skills/clean-commits/SKILL.md) skill (for example `Feat: add agent detection`), and CI checks the messages of every pushed commit. The repository ships a `commit-msg` hook in `.githooks/` that runs the same checker locally, so a malformed message is rejected before it is even committed. Git does not enable tracked hooks automatically, so turn it on once per clone:
+Commits follow the `Type: subject` convention described in the [`clean-commits`](skills/clean-commits/SKILL.md) skill (for example `Feat: add agent detection`), and CI checks the messages of every pushed commit. The repository ships a `commit-msg` hook in `.githooks/` that runs the same checker locally, so a malformed message is rejected before it is even committed. Git does not enable tracked hooks on its own, so `sync-skills.sh` turns it on by setting `core.hooksPath` to `.githooks` for this repository. It leaves the setting alone if you have already pointed `core.hooksPath` somewhere else, or if `.git/hooks` holds hooks of your own that the change would silently disable, and tells you so. To enable it by hand instead:
 
 ```bash
 git config core.hooksPath .githooks
