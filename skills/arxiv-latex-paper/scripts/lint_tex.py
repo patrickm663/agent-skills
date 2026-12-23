@@ -17,7 +17,18 @@ US_SPELLINGS = [
     "modeling", "normalized", "regularization", "behavior",
     "optimization", "judgment", "labeled", "parameterized",
     "minimized", "summarized", "factorized",
+    "aging", "modeled", "generalizing", "utilizing",
+    "parameterizing", "minimizing", "summarizing", "factorizing",
 ]
+
+UTF8_PUNCT_REPLACEMENTS = {
+    "\u2014": "---",      # em-dash
+    "\u2013": "--",       # en-dash
+    "\u201c": "``",       # left double quote
+    "\u201d": "''",       # right double quote
+    "\u2018": "`",        # left single quote
+    "\u2019": "'",        # right single quote
+}
 
 
 def lint_tex(tex_path: Path, max_abstract_words: int) -> tuple[list[str], list[str]]:
@@ -29,11 +40,17 @@ def lint_tex(tex_path: Path, max_abstract_words: int) -> tuple[list[str], list[s
     for i, line in enumerate(lines, 1):
         if line.lstrip().startswith("%"):
             continue
+        code_line = re.sub(r"(?<!\\)%.*", "", line)
         for m in re.finditer(r"(?<!\\)\d%", line):
             snippet = line[max(0, m.start() - 15):m.end() + 20]
             errors.append(f"Line {i}: Unescaped '%' after digit: ...{snippet}...")
-        if re.search(r"(?<!`)`[A-Za-z0-9_\\]+`(?!`)", line):
-            errors.append(f"Line {i}: Raw Markdown backtick: {line.strip()}")
+        if re.search(r"(?<!`)`[A-Za-z0-9_\\]+`(?!`)", code_line):
+            errors.append(f"Line {i}: Raw Markdown backtick: {code_line.strip()}")
+        if re.search(r"\*\*[^*\n]+\*\*", code_line):
+            errors.append(f"Line {i}: Stray Markdown bold (**...**): {code_line.strip()}")
+        for ch, repl in UTF8_PUNCT_REPLACEMENTS.items():
+            if ch in code_line:
+                errors.append(f"Line {i}: Raw UTF-8 punctuation {ch!r}; use LaTeX '{repl}'")
 
     clean = re.sub(r"(?<!\\)%.*", "", text)
     clean_nb = re.sub(r"(?<!\\)\\[{}]", "  ", clean)
