@@ -116,4 +116,14 @@ python3 <skill-dir>/scripts/check_commit_msg.py --install-hook
 
 This writes `.git/hooks/commit-msg` in the current repository, refusing to overwrite an existing hook. Offer it rather than installing it unasked, because hooks change how the user's own commits behave.
 
+Files in `.git/hooks` are not versioned, so that hook protects only the clone it was installed in. To share it with everyone who works on a repository, commit a small hook under `.githooks/` that calls a checker kept in the repository, and enable it per clone with `git config core.hooksPath .githooks`:
+
+```sh
+#!/bin/sh
+root="$(git rev-parse --show-toplevel)" || exit 1
+exec python3 "$root/path/to/check_commit_msg.py" "$1"
+```
+
+`#!/bin/sh` is the portable choice for hooks: it exists on Linux, macOS and Android (including Termux), whereas `/usr/bin/env` does not exist on Termux unless `termux-exec` is active.
+
 When reviewing a branch before pushing, run the `--range` form and reword any commit it flags.
