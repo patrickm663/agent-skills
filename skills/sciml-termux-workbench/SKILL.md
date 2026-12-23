@@ -30,6 +30,7 @@ Run Julia Scientific Machine Learning workflows cleanly on Termux (`aarch64`, ~7
    - If a project requires `Lux`, run `Pkg.offline(true)` then `Pkg.develop(path=expanduser("~/.julia/dev/LuxLib"))` **before** `Pkg.add("Lux")` to reuse cached precompiles.
    - For compact UDEs (`< ~100` params), prefer a pure-Julia `ComponentArray` MLP (`W2 * tanh.(W1 * x .+ b1) .+ b2`) to skip `LuxLib` overhead entirely and keep `ForwardDiff` fast.
    - For pooled multi-trajectory `Lux.jl` UDEs (~200–350 shared params) without `Zygote`, use a vectorized fixed-step RK4 unroll differentiated with `ForwardDiff` and verify trajectory agreement against adaptive `OrdinaryDiffEqTsit5` (`< 1e-4`).
+   - **Block-separable pooled-UDE gradient pattern:** When a pooled model couples a small shared neural field ($p_{\text{shared}} \lesssim 40$) with $C$ independent unit-level scalar blocks ($p_{\text{unit}} \approx 4$), precompute the shared field once on all fixed-step RK4 stage grid nodes (e.g., quarter-year nodes for `n_sub = 2`, $\Delta t = 0.50$), differentiate shared weights in one chunked `ForwardDiff` pass, and accumulate unit gradients in $C$ tiny isolated passes with zero redundant MLP evaluations. Verify the factored gradient against full finite differences (`< 1e-6`).
 5. **Avoid surprise 20+ min precompiles**:
    - Before running online `Pkg.add`, check `~/.julia/compiled/v1.13/` and existing sibling `Manifest.toml` files under `~/research/`. Prefer copying a compatible `Manifest.toml` or using `Pkg.offline(true)` when bootstrapping a new project.
    - Prefer pure-Julia CSV parsing + `python3`/`matplotlib` headless PNGs (`matplotlib.use("Agg")`) over adding `CSV`, `DataFrames`, or `CairoMakie` unless explicitly needed. For CAS/actuarial datasets, see [references/actuarial-datasets.md](./references/actuarial-datasets.md).
@@ -50,6 +51,12 @@ Run Julia Scientific Machine Learning workflows cleanly on Termux (`aarch64`, ~7
    - Check type stability (`@code_warntype`) and avoid global variables inside `solve` loops.
 5. **Export headless plots for Android**:
    - Save figures as PNG/SVG (e.g., `CairoMakie` or `Plots` with `GR` headless `GKSwstype="100"`) into `~/research/<topic>/plots/` or `~/storage/shared/` and verify file creation.
+
+### Common Pitfalls to Avoid
+
+- **Holdout `tspan` anchoring:** Always start `tspan` at the timestamp of the initial state `u0` (e.g., `(0.0, Float64(saveat[end]))`), never `(saveat[1], saveat[end])`, or forecast rollouts will silently re-anchor `u0` to the start of the holdout window.
+- **Synthetic-twin `reg_nn` calibration:** Always calibrate neural weight-decay penalties (`reg_nn`) on a noisy synthetic twin before fitting real data; excessive $\ell_2$ regularisation collapses UDE residuals to zero (constant baseline behaviour).
+- **Termux temp paths & GitHub inspection:** Termux does not provide `/tmp`; always use `$TMPDIR`. To inspect remote GitHub repository trees without hitting REST API rate limits, use `git clone -q --depth=1 --filter=blob:none --no-checkout <url> "$TMPDIR/<repo>"` followed by `git ls-tree`.
 
 ## Verification
 
