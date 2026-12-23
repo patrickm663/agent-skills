@@ -94,6 +94,7 @@ _23 skills in total._
 │   ├── skills.py             # validator and README catalogue generator
 │   ├── test_fresh_install.sh # simulates clean installs of the sync script
 │   └── categories.json       # catalogue grouping
+├── .githooks/commit-msg      # rejects messages that break the Type: subject convention
 ├── sync-skills.sh            # links skills/, julia-sciml/ and agents/ into each agent
 └── .github/workflows/        # CI: validates every skill on push and PR
 ```
@@ -196,7 +197,11 @@ To keep a skill installed locally without publishing it, add its folder to `.git
 
 The same checks run in CI on every push and pull request, so a stale catalogue or a malformed frontmatter block will fail the build rather than slip through silently.
 
-Commits follow the `Type: subject` convention described in the [`clean-commits`](skills/clean-commits/SKILL.md) skill (for example `Feat: add agent detection`), and CI checks the messages of every pushed commit. To catch problems before they reach CI, install the checker as a local hook with `python3 skills/clean-commits/scripts/check_commit_msg.py --install-hook`.
+Commits follow the `Type: subject` convention described in the [`clean-commits`](skills/clean-commits/SKILL.md) skill (for example `Feat: add agent detection`), and CI checks the messages of every pushed commit. The repository ships a `commit-msg` hook in `.githooks/` that runs the same checker locally, so a malformed message is rejected before it is even committed. Git does not enable tracked hooks automatically, so turn it on once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
 
 ## Licence
 

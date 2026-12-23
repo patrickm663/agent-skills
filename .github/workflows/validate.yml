@@ -21,7 +21,7 @@ jobs:
       - name: Check README catalogue is current
         run: python3 tools/skills.py readme --check
       - name: Lint shell scripts
-        run: shellcheck --severity=error sync-skills.sh tools/test_fresh_install.sh
+        run: shellcheck --severity=error sync-skills.sh tools/test_fresh_install.sh .githooks/commit-msg
       - name: Byte-compile Python helpers
         run: python3 -m compileall -q skills tools julia-sciml
 

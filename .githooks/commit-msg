@@ -1,0 +1,6 @@
+#!/bin/sh
+# Reject commit messages that do not follow the clean-commits convention
+# ("Type: subject"). Enable once per clone with:
+#   git config core.hooksPath .githooks
+root="$(git rev-parse --show-toplevel)" || exit 1
+exec python3 "$root/skills/clean-commits/scripts/check_commit_msg.py" "$1"
