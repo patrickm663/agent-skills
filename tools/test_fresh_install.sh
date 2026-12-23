@@ -1,60 +1,97 @@
 #!/usr/bin/env bash
-# Simulate fresh installs of this repository under a throwaway $HOME and check
-# that sync-skills.sh wires everything up. Run with: bash tools/test_fresh_install.sh
+# Simulate fresh installs of this repository under throwaway home folders and
+# check that sync-skills.sh wires up only what is there, and nothing else.
+# Run with: bash tools/test_fresh_install.sh   (bash 3.2 or newer)
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# Run the sync script with the same bash that runs this test, so CI can pin
+# an old one (macOS /bin/bash is 3.2) even when a newer bash is first on PATH.
+BASH_BIN="$BASH"; export BASH_BIN
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/fresh-install.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 FAILS=0
-fail() { echo "FAIL  $1"; FAILS=$((FAILS + 1)); }
-pass() { echo "ok    $1"; }
+check() {  # check "description" command...
+  local what="$1"; shift
+  if "$@"; then echo "ok    $what"; else echo "FAIL  $what"; FAILS=$((FAILS + 1)); fi
+}
+absent() { [[ ! -e "$1" && ! -L "$1" ]]; }
+linked_skills() {  # number of resolving skill links in a folder
+  local n=0 link
+  for link in "$1"/*; do
+    if [[ -L "$link" && -f "$link/SKILL.md" ]]; then n=$((n + 1)); fi
+  done
+  echo "$n"
+}
 
 # Copy the working tree as a clone would see it (tracked and untracked files,
-# minus anything ignored), so the test reflects uncommitted edits too.
+# minus anything ignored), so the test also covers uncommitted edits.
 copy_repo() {
-  local dest="$1"
-  mkdir -p "$dest"
-  (cd "$REPO" && git ls-files -z --cached --others --exclude-standard) |
-    (cd "$REPO" && xargs -0 tar -cf -) | (cd "$dest" && tar -xf -)
+  mkdir -p "$1"
+  (cd "$REPO" && git ls-files -z --cached --others --exclude-standard | xargs -0 tar -cf -) | (cd "$1" && tar -xf -)
+}
+EXPECTED="$(cd "$REPO" && git ls-files --cached --others --exclude-standard 'skills/*/SKILL.md' | wc -l | tr -d ' ')"
+
+# sync HOME REPO [args...]: run the script with a clean environment.
+sync() {
+  local home="$1" repo="$2"; shift 2
+  env -u CLAUDE_CONFIG_DIR -u CODEX_HOME HOME="$home" "$BASH_BIN" "$repo/sync-skills.sh" "$@" > "$WORK/last.log" 2>&1 \
+    || { echo "      sync-skills.sh failed:"; tail -n 40 "$WORK/last.log"; return 1; }
 }
 
-check_install() {
-  local label="$1" home="$2" repo="$3"
-  local expected linked
-  expected="$(find "$repo/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l | tr -d ' ')"
+echo "== 1. clean machine, no agents installed"
+H="$WORK/h1"; copy_repo "$H/.agents"
+check "script succeeds" sync "$H" "$H/.agents"
+check "does not create ~/.claude" absent "$H/.claude"
+check "does not create ~/.cursor" absent "$H/.cursor"
+check "does not create ~/.codex" absent "$H/.codex"
+check "does not create ~/.gemini" absent "$H/.gemini"
+check "says no agents were found" grep -q "No agents found" "$WORK/last.log"
 
-  if ! HOME="$home" bash "$repo/sync-skills.sh" > "$WORK/$label.log" 2>&1; then
-    fail "$label: sync-skills.sh exited non-zero"; tail -n 40 "$WORK/$label.log"; return
-  fi
-  linked=0
-  for link in "$home/.claude/skills"/*; do
-    [[ -L "$link" && -f "$link/SKILL.md" ]] && linked=$((linked + 1))
-  done
-  [[ "$linked" -eq "$expected" ]] && pass "$label: $linked/$expected skills linked for Claude Code" \
-    || fail "$label: $linked/$expected skills linked for Claude Code"
-  [[ -f "$home/.claude/julia-sciml/rules/AGENTS.md" ]] && pass "$label: julia-sciml harness linked" \
-    || fail "$label: julia-sciml harness not linked"
-  [[ -f "$home/.claude/agents/julia-reviewer.md" ]] && pass "$label: julia-reviewer subagent linked" \
-    || fail "$label: julia-reviewer subagent not linked"
-  [[ -f "$home/.cursor/skills/$(basename "$(find "$repo/skills" -mindepth 1 -maxdepth 1 -type d | head -n 1)")/SKILL.md" ]] \
-    && pass "$label: Cursor skills folder resolves" || fail "$label: Cursor skills folder does not resolve"
-  [[ -d "$home/.agents/skills" ]] && pass "$label: ~/.agents/skills resolves" \
-    || fail "$label: ~/.agents/skills missing"
-  if HOME="$home" bash "$repo/sync-skills.sh" > /dev/null 2>&1; then pass "$label: rerun is idempotent"
-  else fail "$label: rerun failed"; fi
-}
+echo "== 2. only Claude Code installed"
+H="$WORK/h2"; copy_repo "$H/.agents"; mkdir -p "$H/.claude"
+check "script succeeds" sync "$H" "$H/.agents"
+check "links all $EXPECTED skills" [ "$(linked_skills "$H/.claude/skills")" -eq "$EXPECTED" ]
+check "links julia-sciml harness" test -f "$H/.claude/julia-sciml/rules/AGENTS.md"
+check "links julia-reviewer subagent" test -f "$H/.claude/agents/julia-reviewer.md"
+check "does not create ~/.cursor" absent "$H/.cursor"
+check "does not create ~/.codex" absent "$H/.codex"
+check "rerun succeeds (idempotent)" sync "$H" "$H/.agents"
+check "rerun keeps $EXPECTED skills" [ "$(linked_skills "$H/.claude/skills")" -eq "$EXPECTED" ]
 
-# 1. The documented layout: repository cloned to ~/.agents on a clean machine.
-H1="$WORK/home-standard"; mkdir -p "$H1"; copy_repo "$H1/.agents"
-check_install "standard" "$H1" "$H1/.agents"
+echo "== 3. all agents installed, repo cloned outside ~/.agents"
+H="$WORK/h3"; copy_repo "$H/src/agent-skills"
+mkdir -p "$H/.claude" "$H/.cursor" "$H/.codex" "$H/.gemini/config" "$H/.agents/.system"
+check "script succeeds" sync "$H" "$H/src/agent-skills"
+check "Claude Code gets all skills" [ "$(linked_skills "$H/.claude/skills")" -eq "$EXPECTED" ]
+check "Cursor skills folder is a link to the repo" test -L "$H/.cursor/skills"
+check "~/.agents/skills links to the repo (Codex, agy)" test -L "$H/.agents/skills"
+check "existing ~/.agents content untouched" test -d "$H/.agents/.system"
+check "--link-codex links into ~/.codex/skills" sync "$H" "$H/src/agent-skills" --link-codex
+check "Codex gets all skills" [ "$(linked_skills "$H/.codex/skills")" -eq "$EXPECTED" ]
 
-# 2. Cloned elsewhere because ~/.agents already existed (created by another agent).
-H2="$WORK/home-elsewhere"; mkdir -p "$H2/.agents/.system"; copy_repo "$H2/agent-skills"
-check_install "elsewhere" "$H2" "$H2/agent-skills"
-[[ -L "$H2/.agents/skills" ]] && pass "elsewhere: ~/.agents/skills symlinked to the clone" \
-  || fail "elsewhere: ~/.agents/skills not symlinked"
+echo "== 4. CLAUDE_CONFIG_DIR override"
+H="$WORK/h4"; copy_repo "$H/.agents"; mkdir -p "$H/custom-claude"
+check "script succeeds" "$BASH_BIN" -c 'env HOME="$1" CLAUDE_CONFIG_DIR="$1/custom-claude" "$BASH_BIN" "$1/.agents/sync-skills.sh" >/dev/null 2>&1' _ "$H"
+check "skills land in \$CLAUDE_CONFIG_DIR/skills" [ "$(linked_skills "$H/custom-claude/skills")" -eq "$EXPECTED" ]
+check "default ~/.claude not created" absent "$H/.claude"
+
+echo "== 5. real folder in the way"
+H="$WORK/h5"; copy_repo "$H/.agents"
+first="$(basename "$(dirname "$(cd "$H/.agents" && ls skills/*/SKILL.md | head -n 1)")")"
+mkdir -p "$H/.claude/skills/$first" && echo mine > "$H/.claude/skills/$first/keep.txt"
+check "script still succeeds" sync "$H" "$H/.agents"
+check "user's own folder is left alone" test -f "$H/.claude/skills/$first/keep.txt"
+check "conflict is reported" grep -q "left alone" "$WORK/last.log"
+check "other skills still linked" [ "$(linked_skills "$H/.claude/skills")" -eq $((EXPECTED - 1)) ]
+
+echo "== 6. --agents forces a choice"
+H="$WORK/h6"; copy_repo "$H/.agents"
+check "--agents claude succeeds" sync "$H" "$H/.agents" --agents claude
+check "creates Claude Code's skills folder" [ "$(linked_skills "$H/.claude/skills")" -eq "$EXPECTED" ]
+check "leaves other agents alone" absent "$H/.cursor"
+check "rejects an unknown agent" "$BASH_BIN" -c '! env HOME="$1" "$BASH_BIN" "$1/.agents/sync-skills.sh" --agents nope >/dev/null 2>&1' _ "$H"
 
 echo
 if [[ "$FAILS" -eq 0 ]]; then echo "All fresh-install checks passed"; else echo "$FAILS check(s) failed"; exit 1; fi

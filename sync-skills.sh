@@ -1,181 +1,218 @@
 #!/usr/bin/env bash
-# Link this repository's skills, julia-sciml harness and subagents into each agent.
+# Link this repository's skills, julia-sciml harness and subagents into the
+# coding agents installed on this machine.
+#
+#   bash sync-skills.sh                    # wire up every agent that is installed
+#   bash sync-skills.sh --agents claude    # only these agents (comma-separated)
+#   bash sync-skills.sh --link-codex       # also link into $CODEX_HOME/skills
 #
 # Run it with bash rather than ./ so it also works on Termux, where /usr/bin/env
-# only exists when termux-exec is active:
-#   bash ~/.agents/sync-skills.sh
+# only exists while termux-exec is active.
+#
+# Nothing is assumed about the machine:
+#   - the repository can live anywhere; its location is read from this script;
+#   - an agent counts as installed only if its config folder already exists
+#     (each agent creates it on first run), unless named with --agents;
+#   - folders are only created inside an installed agent's config folder;
+#   - existing real files and folders are never replaced, only reported.
+#
+# Config folders honour the agents' own overrides where they have one:
+#   Claude Code  ${CLAUDE_CONFIG_DIR:-~/.claude}
+#   Codex        ${CODEX_HOME:-~/.codex}
+#   Cursor       ~/.cursor
+#   Antigravity  ~/.gemini/config
 set -euo pipefail
 
-# Resolve the repository from the script's own location, so a clone anywhere works.
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-CANON="$REPO/skills"
-LINK_CODEX=0
+ALL_AGENTS="claude cursor codex agy"
 
-for arg in "$@"; do
-  case "$arg" in
-    --link-codex) LINK_CODEX=1 ;;
-    -h|--help)
-      echo "Usage: bash sync-skills.sh [--link-codex]"
-      echo "Syncs all skills from this repository's skills/ across agy, claude, codex, and cursor."
-      echo "  --link-codex  Also symlink each skill into ~/.codex/skills/ (only for older Codex builds)."
-      exit 0
-      ;;
-    *)
-      echo "Error: unknown argument '$arg'" >&2
-      exit 1
-      ;;
+usage() {
+  sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+}
+
+REQUESTED=""
+LINK_CODEX=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --agents) [[ $# -ge 2 ]] || { echo "Error: --agents needs a value" >&2; exit 1; }
+              REQUESTED="${2//,/ }"; shift 2 ;;
+    --agents=*) REQUESTED="${1#--agents=}"; REQUESTED="${REQUESTED//,/ }"; shift ;;
+    --link-codex) LINK_CODEX=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Error: unknown argument '$1' (try --help)" >&2; exit 1 ;;
   esac
 done
+for a in $REQUESTED; do
+  if [[ " $ALL_AGENTS " != *" $a "* ]]; then
+    echo "Error: unknown agent '$a' (choose from: $ALL_AGENTS)" >&2; exit 1
+  fi
+done
 
-if [[ ! -d "$CANON" ]]; then
-  echo "Error: canonical directory not found: $CANON" >&2
-  exit 1
-fi
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+CANON="$REPO/skills"
+[[ -d "$CANON" ]] || { echo "Error: no skills/ folder next to this script ($CANON)" >&2; exit 1; }
 
-# Collect canonical skill names (directories containing SKILL.md)
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+CODEX_DIR="${CODEX_HOME:-$HOME/.codex}"
+CURSOR_DIR="$HOME/.cursor"
+AGY_DIR="$HOME/.gemini/config"
+
+config_dir() {
+  case "$1" in
+    claude) echo "$CLAUDE_DIR" ;;
+    cursor) echo "$CURSOR_DIR" ;;
+    codex)  echo "$CODEX_DIR" ;;
+    agy)    echo "$AGY_DIR" ;;
+  esac
+}
+
+# Decide which agents to wire up.
+TARGETS=""
+for a in $ALL_AGENTS; do
+  if [[ -n "$REQUESTED" ]]; then
+    if [[ " $REQUESTED " == *" $a "* ]]; then TARGETS="$TARGETS $a"; fi
+  elif [[ -d "$(config_dir "$a")" ]]; then
+    TARGETS="$TARGETS $a"
+  fi
+done
+wants() { [[ " $TARGETS " == *" $1 "* ]]; }
+
+# Skills in this repository: folders holding a SKILL.md.
 SKILLS=()
 for dir in "$CANON"/*/; do
-  [[ -d "$dir" ]] || continue
-  name="$(basename "$dir")"
   [[ -f "$dir/SKILL.md" ]] || continue
-  SKILLS+=("$name")
+  SKILLS+=("$(basename "$dir")")
 done
 TOTAL="${#SKILLS[@]}"
+[[ "$TOTAL" -gt 0 ]] || { echo "Error: no skills (folders with a SKILL.md) in $CANON" >&2; exit 1; }
 
-# 1. Claude Code (~/.claude/skills/<name> -> ~/.agents/skills/<name>)
-CLAUDE_DIR="$HOME/.claude/skills"
-mkdir -p "$CLAUDE_DIR"
+warn() { echo "Warning: $*" >&2; }
 
-# Remove stale broken symlinks targeting $CANON/*
-for entry in "$CLAUDE_DIR"/*; do
-  [[ -L "$entry" ]] || continue
-  target="$(readlink "$entry")"
-  if [[ "$target" == "$CANON/"* && ! -e "$entry" ]]; then
-    rm "$entry"
-  fi
-done
-
-for name in "${SKILLS[@]}"; do
-  [[ "$name" == "synced" ]] && continue
-  dest="$CLAUDE_DIR/$name"
-  if [[ -L "$dest" ]]; then
-    if [[ "$(readlink "$dest")" == "$CANON/$name" ]]; then
-      continue
-    fi
-    rm "$dest"
-  elif [[ -e "$dest" ]]; then
-    rm -rf "$dest"
-  fi
-  ln -s "$CANON/$name" "$dest"
-done
-
-# 1b. Claude Code extras: julia-sciml harness and subagents
-#     (~/.claude/julia-sciml -> <repo>/julia-sciml, ~/.claude/agents/<x>.md -> <repo>/agents/<x>.md)
+# Point dest at src. Replaces an existing symlink; never touches a real file or folder.
 link_into_place() {
   local src="$1" dest="$2"
   if [[ -L "$dest" ]]; then
     [[ "$(readlink "$dest")" == "$src" ]] && return 0
     rm "$dest"
   elif [[ -e "$dest" ]]; then
-    echo "Warning: $dest exists and is not a symlink; leaving it alone." >&2
-    return 0
+    warn "$dest already exists and is not a symlink; left alone"
+    return 1
   fi
   ln -s "$src" "$dest"
 }
-if [[ -d "$REPO/julia-sciml" ]]; then
-  link_into_place "$REPO/julia-sciml" "$HOME/.claude/julia-sciml"
-fi
-AGENT_LINKS=0
-if [[ -d "$REPO/agents" ]]; then
-  mkdir -p "$HOME/.claude/agents"
-  for agent in "$REPO/agents"/*.md; do
-    [[ -f "$agent" ]] || continue
-    link_into_place "$agent" "$HOME/.claude/agents/$(basename "$agent")"
-    AGENT_LINKS=$((AGENT_LINKS + 1))
-  done
-fi
 
-# 1c. Shared location: Codex and agy read ~/.agents/skills, so point it here
-#     when the repository was cloned somewhere other than ~/.agents.
-SHARED_STATUS="repository is ~/.agents"
-if [[ "$REPO" != "$(cd "$HOME" && pwd -P)/.agents" ]]; then
-  mkdir -p "$HOME/.agents"
-  link_into_place "$CANON" "$HOME/.agents/skills"
-  if [[ -L "$HOME/.agents/skills" ]]; then
-    SHARED_STATUS="~/.agents/skills -> $CANON"
-  else
-    SHARED_STATUS="WARN (~/.agents/skills is a real directory; Codex and agy will not see this repo)"
-  fi
-fi
-
-# 2. Cursor (~/.cursor/skills -> ~/.agents/skills)
-CURSOR_DIR="$HOME/.cursor"
-CURSOR_SKILLS="$CURSOR_DIR/skills"
-mkdir -p "$CURSOR_DIR"
-if [[ -e "$CURSOR_SKILLS" && ! -L "$CURSOR_SKILLS" ]]; then
-  if [[ -d "$CURSOR_SKILLS" && -z "$(ls -A "$CURSOR_SKILLS")" ]]; then
-    rmdir "$CURSOR_SKILLS"
-  else
-    echo "Error: $CURSOR_SKILLS exists and is a non-empty real directory; refusing to overwrite." >&2
-    exit 1
-  fi
-fi
-ln -sfn "$CANON" "$CURSOR_SKILLS"
-
-# 3. Antigravity (agy): verify ~/.gemini/config/skills.json and keep plugin duplicates symlinked
-AGY_SKILLS_JSON="$HOME/.gemini/config/skills.json"
-if [[ -f "$AGY_SKILLS_JSON" ]] && grep -qE '~/.agents/skills|/\.agents/skills' "$AGY_SKILLS_JSON"; then
-  AGY_JSON_STATUS="OK ($AGY_SKILLS_JSON)"
-else
-  AGY_JSON_STATUS="WARN (missing ~/.agents/skills in $AGY_SKILLS_JSON)"
-fi
-
-PLUGIN_LINKS=0
-for plugin_skill in "$HOME/.gemini/config/plugins"/*/skills/*; do
-  [[ -e "$plugin_skill" || -L "$plugin_skill" ]] || continue
-  name="$(basename "$plugin_skill")"
-  if [[ -f "$CANON/$name/SKILL.md" ]]; then
-    if [[ -L "$plugin_skill" && "$(readlink "$plugin_skill")" == "$CANON/$name" ]]; then
-      PLUGIN_LINKS=$((PLUGIN_LINKS + 1))
-      continue
-    fi
-    rm -rf "$plugin_skill"
-    ln -s "$CANON/$name" "$plugin_skill"
-    PLUGIN_LINKS=$((PLUGIN_LINKS + 1))
-  fi
-done
-
-# 4. Codex (~/.codex/skills/): leave .system/ untouched; codex-cli natively reads ~/.agents/skills
-CODEX_DIR="$HOME/.codex/skills"
-if [[ "$LINK_CODEX" -eq 1 ]]; then
-  mkdir -p "$CODEX_DIR"
-  for entry in "$CODEX_DIR"/*; do
-    [[ -L "$entry" ]] || continue
-    target="$(readlink "$entry")"
-    if [[ "$target" == "$CANON/"* && ! -e "$entry" ]]; then
-      rm "$entry"
-    fi
+# Link each skill into dir, and drop links into this repository that no longer resolve.
+link_each_skill() {
+  local dir="$1" entry linked=0
+  mkdir -p "$dir"
+  for entry in "$dir"/*; do
+    if [[ -L "$entry" && ! -e "$entry" && "$(readlink "$entry")" == "$CANON/"* ]]; then rm "$entry"; fi
   done
   for name in "${SKILLS[@]}"; do
-    [[ "$name" == ".system" ]] && continue
-    dest="$CODEX_DIR/$name"
-    if [[ -L "$dest" ]]; then
-      [[ "$(readlink "$dest")" == "$CANON/$name" ]] && continue
-      rm "$dest"
-    elif [[ -e "$dest" ]]; then
-      rm -rf "$dest"
-    fi
-    ln -s "$CANON/$name" "$dest"
+    if link_into_place "$CANON/$name" "$dir/$name"; then linked=$((linked + 1)); fi
   done
-  CODEX_STATUS="symlinked ($TOTAL skills alongside .system/)"
-else
-  CODEX_STATUS="native ~/.agents/skills (.system/ untouched)"
+  echo "$linked"
+}
+
+# Claude Code: one link per skill, plus the julia-sciml harness and subagents.
+if wants claude; then
+  n="$(link_each_skill "$CLAUDE_DIR/skills")"
+  extras=""
+  if [[ -d "$REPO/julia-sciml" ]] && link_into_place "$REPO/julia-sciml" "$CLAUDE_DIR/julia-sciml"; then
+    extras="; julia-sciml linked"
+  fi
+  agents_linked=0
+  if [[ -d "$REPO/agents" ]]; then
+    mkdir -p "$CLAUDE_DIR/agents"
+    for agent in "$REPO/agents"/*.md; do
+      if [[ ! -f "$agent" ]]; then continue; fi
+      if link_into_place "$agent" "$CLAUDE_DIR/agents/$(basename "$agent")"; then agents_linked=$((agents_linked + 1)); fi
+    done
+  fi
+  STATUS_claude="$n/$TOTAL skill(s) in $CLAUDE_DIR/skills$extras; $agents_linked subagent(s)"
 fi
 
-echo "Canonical source: $CANON ($TOTAL skills)"
-echo "Shared path:      $SHARED_STATUS"
+# Cursor: its skills folder becomes a link to this repository's skills/.
+if wants cursor; then
+  mkdir -p "$CURSOR_DIR"
+  if [[ -d "$CURSOR_DIR/skills" && ! -L "$CURSOR_DIR/skills" && -z "$(ls -A "$CURSOR_DIR/skills")" ]]; then
+    rmdir "$CURSOR_DIR/skills"
+  fi
+  if link_into_place "$CANON" "$CURSOR_DIR/skills"; then
+    STATUS_cursor="$CURSOR_DIR/skills -> $CANON"
+  else
+    STATUS_cursor="skipped ($CURSOR_DIR/skills is a real folder with contents)"
+  fi
+fi
+
+# Codex and Antigravity read the shared ~/.agents/skills location. When the
+# repository lives elsewhere, link that location to it (only if it is free).
+SHARED="$HOME/.agents/skills"
+if wants codex || wants agy; then
+  shared_real=""
+  if [[ -d "$SHARED" ]]; then shared_real="$(cd "$SHARED" && pwd -P)"; fi
+  if [[ "$shared_real" == "$CANON" ]]; then
+    SHARED_STATUS="$SHARED is this repository"
+  else
+    mkdir -p "$HOME/.agents"
+    if link_into_place "$CANON" "$SHARED"; then
+      SHARED_STATUS="$SHARED -> $CANON"
+    else
+      SHARED_STATUS="WARN ($SHARED is a real folder, so Codex and Antigravity will not see this repository)"
+    fi
+  fi
+fi
+
+# Codex: reads ~/.agents/skills natively; --link-codex also links into $CODEX_HOME/skills.
+if wants codex; then
+  if [[ "$LINK_CODEX" -eq 1 ]]; then
+    n="$(link_each_skill "$CODEX_DIR/skills")"
+    STATUS_codex="$n/$TOTAL skill(s) in $CODEX_DIR/skills; $SHARED_STATUS"
+  else
+    STATUS_codex="native via $SHARED_STATUS"
+  fi
+fi
+
+# Antigravity: check that its skills.json lists ~/.agents/skills, and replace
+# plugin-bundled copies of these skills with links so there is one source of truth.
+if wants agy; then
+  json="$AGY_DIR/skills.json"
+  if [[ -f "$json" ]] && grep -qE '~/\.agents/skills|/\.agents/skills' "$json"; then
+    agy_json="skills.json OK"
+  else
+    agy_json="WARN (add ~/.agents/skills to $json)"
+  fi
+  plugin_links=0
+  for plugin_skill in "$AGY_DIR/plugins"/*/skills/*; do
+    [[ -e "$plugin_skill" || -L "$plugin_skill" ]] || continue
+    name="$(basename "$plugin_skill")"
+    [[ -f "$CANON/$name/SKILL.md" ]] || continue
+    if [[ ! -L "$plugin_skill" || "$(readlink "$plugin_skill")" != "$CANON/$name" ]]; then
+      rm -rf "$plugin_skill"
+      ln -s "$CANON/$name" "$plugin_skill"
+    fi
+    plugin_links=$((plugin_links + 1))
+  done
+  STATUS_agy="$agy_json; $plugin_links plugin link(s); $SHARED_STATUS"
+fi
+
+echo "Repository: $REPO ($TOTAL skills)"
 echo "-------------------------------------------------------------"
-printf "  %-8s %s\n" "agy"    "$AGY_JSON_STATUS; $PLUGIN_LINKS plugin symlink(s)"
-printf "  %-8s %s\n" "claude" "$TOTAL symlink(s) in $CLAUDE_DIR (synced/ untouched); julia-sciml + $AGENT_LINKS subagent(s)"
-printf "  %-8s %s\n" "codex"  "$CODEX_STATUS"
-printf "  %-8s %s\n" "cursor" "$CURSOR_SKILLS -> $CANON"
+status_of() {
+  case "$1" in
+    claude) echo "$STATUS_claude" ;;
+    cursor) echo "$STATUS_cursor" ;;
+    codex)  echo "$STATUS_codex" ;;
+    agy)    echo "$STATUS_agy" ;;
+  esac
+}
+for a in $ALL_AGENTS; do
+  if wants "$a"; then
+    printf "  %-7s %s\n" "$a" "$(status_of "$a")"
+  else
+    printf "  %-7s %s\n" "$a" "not installed ($(config_dir "$a") not found); skipped"
+  fi
+done
+if [[ -z "${TARGETS// /}" ]]; then
+  echo
+  echo "No agents found. Run an agent once so it creates its config folder, or name it: --agents claude"
+fi

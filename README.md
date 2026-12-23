@@ -94,30 +94,31 @@ _22 skills in total._
 
 ## Installation
 
-The repository is designed to be cloned to `~/.agents`, which is the shared skills location that several agents read natively.
+Clone the repository wherever you like and run the sync script with `bash`:
 
 ```bash
 git clone -q https://github.com/patrickm663/agent-skills.git ~/.agents
 bash ~/.agents/sync-skills.sh
 ```
 
-Run the script with `bash` as shown rather than as `./sync-skills.sh`. On Termux, `/usr/bin/env` exists only while `termux-exec` is active, so calling the script directly can fail with `bad interpreter`.
+`~/.agents` is a convenient home because Codex and Antigravity read `~/.agents/skills` natively, but nothing depends on it. If that folder already exists, clone somewhere else (for example `~/agent-skills`) and the script will link `~/.agents/skills` to your clone when Codex or Antigravity is installed and the path is free.
 
-If an agent has already created `~/.agents`, `git clone` will refuse to write into it. In that case, clone the repository anywhere you like and run the script from there. It finds its own location, links `~/.agents/skills` to the clone if that path is free, and warns you if a real `~/.agents/skills` folder is in the way (move that folder aside and rerun).
+Run the script as `bash sync-skills.sh` rather than `./sync-skills.sh`. On Termux, `/usr/bin/env` exists only while `termux-exec` is active, so calling the script directly can fail with `bad interpreter`. It works with any bash from 3.2 onwards, so macOS's built-in shell is fine.
+
+The script makes no assumptions about what is installed. It wires up an agent only if that agent's config folder already exists, which each agent creates the first time it runs; everything else is reported as skipped and left untouched. It never replaces a real file or folder, only symlinks, and it reports any conflict it finds. Rerunning it is always safe.
+
+| Agent | Detected by | What the script does |
+| --- | --- | --- |
+| Claude Code | `${CLAUDE_CONFIG_DIR:-~/.claude}` | links each skill into `skills/`, plus `julia-sciml/` and the subagents in `agents/` |
+| Cursor | `~/.cursor` | makes `~/.cursor/skills` a link to this repository's `skills/` |
+| Codex CLI | `${CODEX_HOME:-~/.codex}` | relies on Codex reading `~/.agents/skills`; `--link-codex` also links each skill into `$CODEX_HOME/skills` |
+| Antigravity (`agy`) | `~/.gemini/config` | checks that `skills.json` lists `~/.agents/skills` and replaces plugin-bundled copies of these skills with links |
+
+To set up an agent that has not been run yet, or to limit the script to some agents, name them explicitly:
 
 ```bash
-git clone -q https://github.com/patrickm663/agent-skills.git ~/agent-skills
-bash ~/agent-skills/sync-skills.sh
+bash ~/.agents/sync-skills.sh --agents claude,codex
 ```
-
-The sync script is idempotent and safe to rerun after adding or renaming a skill. It wires up each agent as follows:
-
-| Agent | How skills are found |
-| --- | --- |
-| Claude Code | one symlink per skill in `~/.claude/skills/` |
-| Cursor | `~/.cursor/skills` symlinked to `~/.agents/skills` |
-| Codex CLI | reads `~/.agents/skills` natively (pass `--link-codex` for older builds) |
-| Antigravity (`agy`) | checks that `~/.gemini/config/skills.json` points here and relinks plugin duplicates |
 
 If you would rather cherry-pick, copy any single folder from `skills/` into your agent's skills directory; every skill is self-contained.
 
