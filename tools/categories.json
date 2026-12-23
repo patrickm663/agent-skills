@@ -28,6 +28,9 @@
     "book-companion",
     "mckinsey-pptx"
   ],
+  "Git & workflow": [
+    "clean-commits"
+  ],
   "Vendored from anthropics/skills": [
     "pdf",
     "xlsx",

@@ -58,6 +58,12 @@ One canonical copy lives here, and `sync-skills.sh` links it into every agent th
 | [`book-companion`](skills/book-companion/SKILL.md) | Turn any non-fiction book—history, philosophy, psychology, business, craft, science, or technical textbooks—into a paced, stateful reading companion with Socratic conversation, synthesis, reflection prompts, Leitner… |
 | [`mckinsey-pptx`](skills/mckinsey-pptx/SKILL.md) | Create formal, executive-ready PowerPoint (.pptx) decision decks following the McKinsey consulting standard (Pyramid Principle, SCQA, MECE, action titles, graph-first exhibits, strict word budgets, and rendered LaTeX… |
 
+### Git & workflow
+
+| Skill | What it does |
+| --- | --- |
+| [`clean-commits`](skills/clean-commits/SKILL.md) | Write clean, atomic git commits with typed messages in the form "Type: subject" (for example "Feat: add agent detection" or "Fix(sync): keep real folders intact"), split unrelated changes into separate commits, and… |
+
 ### Vendored from anthropics/skills
 
 | Skill | What it does |
@@ -66,7 +72,7 @@ One canonical copy lives here, and `sync-skills.sh` links it into every agent th
 | [`xlsx`](skills/xlsx/SKILL.md) | Use this skill any time a spreadsheet file is the primary input or output. |
 | [`skill-creator`](skills/skill-creator/SKILL.md) | Create new skills, modify and improve existing skills, and measure skill performance. |
 
-_22 skills in total._
+_23 skills in total._
 
 <!-- END CATALOGUE -->
 
