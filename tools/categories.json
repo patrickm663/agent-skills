@@ -1,0 +1,36 @@
+{
+  "Julia & SciML": [
+    "sciml-termux-workbench",
+    "sciml-verify",
+    "sciml-idea-pitcher",
+    "paper-to-sciml-impl",
+    "pluto-mobile-lab",
+    "julia-cold-gate",
+    "julia-perf-audit"
+  ],
+  "Quantitative finance": [
+    "quant-market-research",
+    "quant-portfolio-risk",
+    "quant-sciml-experiments"
+  ],
+  "Game development": [
+    "mobile-web3d-gamedev",
+    "rapier3d-game-physics",
+    "julia-gamedev-physics-lab"
+  ],
+  "Lost media & audio sleuthing": [
+    "lostwave-archive-miner",
+    "lostwave-lead-tracker",
+    "lyric-phonetics-sleuth"
+  ],
+  "Writing, reading & presenting": [
+    "arxiv-latex-paper",
+    "book-companion",
+    "mckinsey-pptx"
+  ],
+  "Vendored from anthropics/skills": [
+    "pdf",
+    "xlsx",
+    "skill-creator"
+  ]
+}

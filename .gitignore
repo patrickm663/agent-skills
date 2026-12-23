@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Julia
+Manifest.toml
+*.jl.cov
+*.jl.mem
+
+# Logs and scratch output
+logs/
+*.log
+.scratch/
+
+# Credentials (e.g. sheets_sync OAuth tokens) must never be committed
+*.token.json
+token.json
+credentials.json
+service-account*.json
+.env
+
+# Editors and OS
+.DS_Store
+.ipynb_checkpoints/
+*.swp
+.vscode/
+.idea/
+

@@ -1,0 +1,57 @@
+---
+name: sciml-termux-workbench
+description: >-
+  Run and optimize Julia SciML modeling workflows (ODEs, stiff ODEs, SDEs, DAEs,
+  Universal Differential Equations, PINNs, SINDy) on Termux/Android within mobile
+  RAM and CPU budgets. Use when setting up Julia SciML projects, picking modular
+  solvers or AD backends, avoiding precompilation OOM kills, or debugging SciML
+  performance on this phone.
+---
+
+# SciML Termux Workbench
+
+Run Julia Scientific Machine Learning workflows cleanly on Termux (`aarch64`, ~7.5 GiB RAM). Always invoke Julia through `$HOME/.local/bin/julia` (or the wrapper script) and keep workspaces under `~/research/<topic>/` (with optional markdown notes exported to `~/storage/shared/Ams_vault/`).
+
+## Mobile RAM & Precompilation Rules
+
+1. **Never install the full `DifferentialEquations.jl` meta-package** on Termux—precompilation often exhausts memory. Use modular sub-packages instead:
+   - Non-stiff ODEs: `OrdinaryDiffEqTsit5`, `OrdinaryDiffEqVerner`
+   - Stiff ODEs / DAEs: `OrdinaryDiffEqRosenbrock`, `OrdinaryDiffEqBDF`, `OrdinaryDiffEqSDIRK`
+   - SDEs: `StochasticDiffEq`
+   - Symbolic / Acausal: `ModelingToolkit`
+   - Neural / UDEs: `Lux`, `ComponentArrays`, `SciMLSensitivity`, `Optimization`, `OptimizationOptimisers`, `OptimizationOptimJL`, `Random`
+   - SINDy / Equation Discovery: `DataDrivenDiffEq`
+   - Automatic Differentiation: `ForwardDiff`, `Zygote`, `Enzyme` (see [references/sciml-solver-matrix.md](./references/sciml-solver-matrix.md))
+2. **Use per-project environments** (`--project=.`) rather than bloating `~/.julia/environments/v1.13`.
+3. **Run via [scripts/julia-sciml-run.sh](./scripts/julia-sciml-run.sh)** so `JULIA_NUM_PRECOMPILE_TASKS=1`, `JULIA_NUM_THREADS=2`, and `--heap-size-hint=1500M` are enforced automatically.
+4. **Android `LuxLib` (`uv_cpu_info` EACCES) workaround**:
+   - Upstream `LuxLib/src/traits.jl` calls `Sys.cpu_info()` at module load time, which throws `IOError: uv_cpu_info: permission denied (EACCES)` under Android SELinux.
+   - A patched standalone dev copy is maintained at `~/.julia/dev/LuxLib` (with `Sys.cpu_info()` wrapped in `try ... catch; "unknown"; end` and the upstream monorepo `[sources]` block removed).
+   - If a project requires `Lux`, run `Pkg.offline(true)` then `Pkg.develop(path=expanduser("~/.julia/dev/LuxLib"))` **before** `Pkg.add("Lux")` to reuse cached precompiles.
+   - For compact UDEs (`< ~100` params), prefer a pure-Julia `ComponentArray` MLP (`W2 * tanh.(W1 * x .+ b1) .+ b2`) to skip `LuxLib` overhead entirely and keep `ForwardDiff` fast.
+   - For pooled multi-trajectory `Lux.jl` UDEs (~200–350 shared params) without `Zygote`, use a vectorized fixed-step RK4 unroll differentiated with `ForwardDiff` and verify trajectory agreement against adaptive `OrdinaryDiffEqTsit5` (`< 1e-4`).
+5. **Avoid surprise 20+ min precompiles**:
+   - Before running online `Pkg.add`, check `~/.julia/compiled/v1.13/` and existing sibling `Manifest.toml` files under `~/research/`. Prefer copying a compatible `Manifest.toml` or using `Pkg.offline(true)` when bootstrapping a new project.
+   - Prefer pure-Julia CSV parsing + `python3`/`matplotlib` headless PNGs (`matplotlib.use("Agg")`) over adding `CSV`, `DataFrames`, or `CairoMakie` unless explicitly needed. For CAS/actuarial datasets, see [references/actuarial-datasets.md](./references/actuarial-datasets.md).
+
+## Standard Workflow
+
+1. **Initialize project**:
+   - Create `~/research/<topic>/` and add only the modular packages needed for the model.
+   - Precompile in a bounded shell with `./scripts/julia-sciml-run.sh --project ~/research/<topic> --wake-lock --eval 'using Pkg; Pkg.precompile()'`.
+2. **Select solver & AD backend**:
+   - Check [references/sciml-solver-matrix.md](./references/sciml-solver-matrix.md) for solver matching (`Tsit5` → `TRBDF2`/`Rodas5P` → `EM`/`SRI1W1`) and AD backend selection (`ForwardDiff` for `< ~100` params, `Zygote`/`Enzyme` + `ComponentArrays` for larger UDEs).
+3. **Build UDEs / Neural ODEs with two-stage training**:
+   - Use `Lux.jl` (explicit parameters `ps` + state `st`) wrapped in `ComponentArray(ps)` for clean `SciMLSensitivity` / `Optimization.jl` integration.
+   - Stage 1: `OptimizationOptimisers.Adam(0.01)` to escape poor local minima.
+   - Stage 2: `OptimizationOptimJL.BFGS()` / `LBFGS()` from Stage 1's solution for tight convergence.
+4. **Profile & prevent allocations**:
+   - Use in-place `f!(du, u, p, t)` forms for ODE/SDE RHS functions.
+   - Check type stability (`@code_warntype`) and avoid global variables inside `solve` loops.
+5. **Export headless plots for Android**:
+   - Save figures as PNG/SVG (e.g., `CairoMakie` or `Plots` with `GR` headless `GKSwstype="100"`) into `~/research/<topic>/plots/` or `~/storage/shared/` and verify file creation.
+
+## Verification
+
+- Always execute scripts with `./scripts/julia-sciml-run.sh --project <dir> <script.jl>` and check reported wall time and exit code.
+- For sensitivity/UDE models, verify gradient finiteness against finite differences on a small toy horizon before running full training with `--wake-lock`.

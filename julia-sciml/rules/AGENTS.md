@@ -1,0 +1,21 @@
+# Julia & SciML Engineering Rules
+
+## Execution & Warm Session Discipline
+- Use the persistent `julia_eval` MCP tool (`mcp__julia__julia_eval`) (`env_path` set to the repo root, or `<repo>/test` for `TestEnv`) for iterative execution, symbol inspection, and targeted test runs.
+- Reserve the Bash tool with `julia` strictly for **cold pre-finish verification** (`# cold-gate`) or `~/.claude/julia-sciml/scripts/quiet_pkg.jl`.
+- On struct layout changes (`invalid redefinition of constant`), call `julia_restart` instead of fighting stale `Revise` state.
+- Structure tests as isolated `@testitem` blocks (`ReTestItems.jl`) so individual tests can run without global state leakage.
+
+## Output & Context Hygiene
+- Terminate all non-diagnostic assignments in `julia_eval` with `;`.
+- Never dump raw `ODESolution`, `MCMCChains`, `DataFrame`, `ComponentArray`, or large arrays to stdout. Inspect with `summary(x)`, `size(x)`, `extrema(x)`, `sol.retcode`, or `first(df, 5)`.
+- Always pass `progress=false` to `Turing.sample`, `Optimization.solve`, and batch loops.
+- Never stream raw `Pkg` output to stdout. Use `QuietPkg` (`~/.claude/julia-sciml/scripts/quiet_pkg.jl`) or redirect `Pkg` `io=` to `${AGY_LOG_DIR:-${TMPDIR:-/tmp}}/agy-logs/pkg.log`.
+- Save diagnostic plots (`CairoMakie`) as headless PNGs under `.scratch/plots/` instead of terminal graphics.
+
+## Performance & SciML Invariants
+- Use concrete struct field types; avoid abstract containers and captured mutable variables (`Core.Box`) in hot closures.
+- Pass explicit `AbstractRNG` objects in stochastic code and tests for determinism.
+- Always assert `SciMLBase.successful_retcode(sol)` and check for `NaN`/`Inf` before interpreting solver output.
+- Prefer `DifferentiationInterface.jl` over hardcoding an AD backend; avoid in-place mutation on reverse-mode AD paths unless explicitly supported.
+- Before finishing changes to `src/`, run `/julia-cold-gate` (fresh cold `julia --project=.` tests + `Aqua.test_all`) to catch `Revise` drift or missing imports.
