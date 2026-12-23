@@ -86,6 +86,7 @@ _22 skills in total._
 │   └── julia-reviewer.md     # read-only Julia & SciML review subagent
 ├── tools/
 │   ├── skills.py             # validator and README catalogue generator
+│   ├── test_fresh_install.sh # simulates clean installs of the sync script
 │   └── categories.json       # catalogue grouping
 ├── sync-skills.sh            # links skills/, julia-sciml/ and agents/ into each agent
 └── .github/workflows/        # CI: validates every skill on push and PR
@@ -97,7 +98,16 @@ The repository is designed to be cloned to `~/.agents`, which is the shared skil
 
 ```bash
 git clone -q https://github.com/patrickm663/agent-skills.git ~/.agents
-~/.agents/sync-skills.sh
+bash ~/.agents/sync-skills.sh
+```
+
+Run the script with `bash` as shown rather than as `./sync-skills.sh`. On Termux, `/usr/bin/env` exists only while `termux-exec` is active, so calling the script directly can fail with `bad interpreter`.
+
+If an agent has already created `~/.agents`, `git clone` will refuse to write into it. In that case, clone the repository anywhere you like and run the script from there. It finds its own location, links `~/.agents/skills` to the clone if that path is free, and warns you if a real `~/.agents/skills` folder is in the way (move that folder aside and rerun).
+
+```bash
+git clone -q https://github.com/patrickm663/agent-skills.git ~/agent-skills
+bash ~/agent-skills/sync-skills.sh
 ```
 
 The sync script is idempotent and safe to rerun after adding or renaming a skill. It wires up each agent as follows:
@@ -173,7 +183,7 @@ claude mcp add-json --scope user julia '{
    python3 tools/skills.py readme
    ```
 
-4. Run `./sync-skills.sh` so that your local agents see the change.
+4. Run `bash sync-skills.sh` so that your local agents see the change.
 
 To keep a skill installed locally without publishing it, add its folder to `.git/info/exclude` (or to `.gitignore`, if you do not mind the name being public); the sync script still links it into every agent, while the validator and catalogue skip it.
 

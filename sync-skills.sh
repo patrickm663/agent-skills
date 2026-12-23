@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
+# Link this repository's skills, julia-sciml harness and subagents into each agent.
+#
+# Run it with bash rather than ./ so it also works on Termux, where /usr/bin/env
+# only exists when termux-exec is active:
+#   bash ~/.agents/sync-skills.sh
 set -euo pipefail
 
-CANON="$HOME/.agents/skills"
+# Resolve the repository from the script's own location, so a clone anywhere works.
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+CANON="$REPO/skills"
 LINK_CODEX=0
 
 for arg in "$@"; do
   case "$arg" in
     --link-codex) LINK_CODEX=1 ;;
     -h|--help)
-      echo "Usage: sync-skills.sh [--link-codex]"
-      echo "Syncs all skills from ~/.agents/skills/ across agy, claude, codex, and cursor."
+      echo "Usage: bash sync-skills.sh [--link-codex]"
+      echo "Syncs all skills from this repository's skills/ across agy, claude, codex, and cursor."
       echo "  --link-codex  Also symlink each skill into ~/.codex/skills/ (only for older Codex builds)."
       exit 0
       ;;
@@ -63,8 +70,7 @@ for name in "${SKILLS[@]}"; do
 done
 
 # 1b. Claude Code extras: julia-sciml harness and subagents
-#     (~/.claude/julia-sciml -> ~/.agents/julia-sciml, ~/.claude/agents/<x>.md -> ~/.agents/agents/<x>.md)
-REPO="$(dirname "$CANON")"
+#     (~/.claude/julia-sciml -> <repo>/julia-sciml, ~/.claude/agents/<x>.md -> <repo>/agents/<x>.md)
 link_into_place() {
   local src="$1" dest="$2"
   if [[ -L "$dest" ]]; then
@@ -87,6 +93,19 @@ if [[ -d "$REPO/agents" ]]; then
     link_into_place "$agent" "$HOME/.claude/agents/$(basename "$agent")"
     AGENT_LINKS=$((AGENT_LINKS + 1))
   done
+fi
+
+# 1c. Shared location: Codex and agy read ~/.agents/skills, so point it here
+#     when the repository was cloned somewhere other than ~/.agents.
+SHARED_STATUS="repository is ~/.agents"
+if [[ "$REPO" != "$(cd "$HOME" && pwd -P)/.agents" ]]; then
+  mkdir -p "$HOME/.agents"
+  link_into_place "$CANON" "$HOME/.agents/skills"
+  if [[ -L "$HOME/.agents/skills" ]]; then
+    SHARED_STATUS="~/.agents/skills -> $CANON"
+  else
+    SHARED_STATUS="WARN (~/.agents/skills is a real directory; Codex and agy will not see this repo)"
+  fi
 fi
 
 # 2. Cursor (~/.cursor/skills -> ~/.agents/skills)
@@ -154,6 +173,7 @@ else
 fi
 
 echo "Canonical source: $CANON ($TOTAL skills)"
+echo "Shared path:      $SHARED_STATUS"
 echo "-------------------------------------------------------------"
 printf "  %-8s %s\n" "agy"    "$AGY_JSON_STATUS; $PLUGIN_LINKS plugin symlink(s)"
 printf "  %-8s %s\n" "claude" "$TOTAL symlink(s) in $CLAUDE_DIR (synced/ untouched); julia-sciml + $AGENT_LINKS subagent(s)"
