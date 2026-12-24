@@ -8,6 +8,7 @@ Consider the principles in `~/.agents/ZEN.md` when exercising judgement. They ar
 
 ## Workspace (Termux phone and Arch laptop)
 
+- The Termux phone is CPU-only with limited RAM; the Arch laptop has an NVIDIA GPU with 4 GB of VRAM. Use the GPU for work that fits in 4 GB (small networks, modest batch sizes) and fall back to the CPU otherwise.
 - Save the final image from any chat image generation or edit to `~/chat-images/` by default, including one-off previews. Create the folder if needed.
 - Copy the generated file to the folder with a descriptive, unique filename. Include the saved file's absolute path in the final response so it can be opened directly. Follow a different destination if the user specifies one.
 - For the image workshop, use `~/chat-images/WORKSHOP.md` for the workflow, `~/chat-images/draft.md` for the working prompt, and `~/chat-images/prompts/` for saved prompts.

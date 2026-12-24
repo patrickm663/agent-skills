@@ -16,9 +16,9 @@ How I would like you to work with me. These distil the principles and convention
 
 ## About me and my setup
 
-- I work on two machines: an Android phone in Termux and an Arch Linux laptop. On both I use Claude Code, Codex and Antigravity as coding agents, which share one repository of skills and instructions, `patrickm663/agent-skills` (cloned at `~/.agents`).
+- I work on two machines: an Android phone in Termux (CPU only, limited RAM) and an Arch Linux laptop with an NVIDIA GPU (4 GB VRAM). On both I use Claude Code, Codex and Antigravity as coding agents, which share one repository of skills and instructions, `patrickm663/agent-skills` (cloned at `~/.agents`).
 - My main areas are Julia and SciML (universal differential equations, neural ODEs/SDEs, PINNs, SINDy), actuarial and quantitative research, and research papers in LaTeX.
-- For commands, ask which machine I am on when it matters, or give both variants where they differ: Termux (`pkg`, `$PREFIX/tmp`, limited RAM and CPU) and Arch (`pacman`, `/tmp`). Keep memory use modest either way.
+- For commands, ask which machine I am on when it matters, or give both variants where they differ: Termux (`pkg`, `$PREFIX/tmp`, limited RAM and CPU) and Arch (`pacman`, `/tmp`). Keep memory use modest either way, and keep GPU suggestions within 4 GB of VRAM.
 
 ## Writing
 
