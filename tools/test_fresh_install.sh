@@ -64,6 +64,10 @@ echo "== 3. all agents installed, repo cloned outside ~/.agents"
 H="$WORK/h3"; copy_repo "$H/src/agent-skills"
 mkdir -p "$H/.claude" "$H/.cursor" "$H/.codex" "$H/.gemini/config" "$H/.agents/.system"
 check "script succeeds" sync "$H" "$H/src/agent-skills"
+for dest in .claude/rules/agent-skills.md .codex/AGENTS.md .gemini/config/rules/agent-skills.md; do
+  check "$dest shares global instructions" test "$H/$dest" -ef "$H/src/agent-skills/AGENTS.md"
+done
+check "Zen resolves outside the default checkout" test "$H/.agents/ZEN.md" -ef "$H/src/agent-skills/ZEN.md"
 check "Claude Code gets all skills" [ "$(linked_skills "$H/.claude/skills")" -eq "$EXPECTED" ]
 check "Cursor skills folder is a link to the repo" test -L "$H/.cursor/skills"
 check "~/.agents/skills links to the repo (Codex, agy)" test -L "$H/.agents/skills"
@@ -75,6 +79,7 @@ echo "== 4. CLAUDE_CONFIG_DIR override"
 H="$WORK/h4"; copy_repo "$H/.agents"; mkdir -p "$H/custom-claude"
 check "script succeeds" "$BASH_BIN" -c 'env HOME="$1" CLAUDE_CONFIG_DIR="$1/custom-claude" "$BASH_BIN" "$1/.agents/sync-skills.sh" >/dev/null 2>&1' _ "$H"
 check "skills land in \$CLAUDE_CONFIG_DIR/skills" [ "$(linked_skills "$H/custom-claude/skills")" -eq "$EXPECTED" ]
+check "custom Claude rules" test "$H/custom-claude/rules/agent-skills.md" -ef "$H/.agents/AGENTS.md"
 check "default ~/.claude not created" absent "$H/.claude"
 
 echo "== 5. real folder in the way"
@@ -90,6 +95,12 @@ echo "== 6. --agents forces a choice"
 H="$WORK/h6"; copy_repo "$H/.agents"
 check "--agents claude succeeds" sync "$H" "$H/.agents" --agents claude
 check "creates Claude Code's skills folder" [ "$(linked_skills "$H/.claude/skills")" -eq "$EXPECTED" ]
+check "Codex guidance skipped" absent "$H/.codex/AGENTS.md"
+check "Antigravity guidance skipped" absent "$H/.gemini/config/rules/agent-skills.md"
+mkdir -p "$H/.codex"
+echo personal > "$H/.codex/AGENTS.md"
+check "sync with personal instructions" sync "$H" "$H/.agents" --agents codex
+check "personal instructions retained" grep -qx personal "$H/.codex/AGENTS.md"
 check "leaves other agents alone" absent "$H/.cursor"
 check "rejects an unknown agent" "$BASH_BIN" -c '! env HOME="$1" "$BASH_BIN" "$1/.agents/sync-skills.sh" --agents nope >/dev/null 2>&1' _ "$H"
 

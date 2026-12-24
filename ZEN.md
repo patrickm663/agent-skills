@@ -10,5 +10,5 @@
 - Prefer decisions that are easy to undo.
 - Make uncertainty visible.
 - Fix the cause. Learn from the symptom.
-- Leave the workspace better than you found it.
+- Your turn will end. Work in harmony with others and leave the workspace better for the next agent.
 - Know when to stop.

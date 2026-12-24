@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Link this repository's skills, julia-sciml harness and subagents into the
+# Link this repository's global guidance, skills, Julia harness and subagents into the
 # coding agents installed on this machine.
 #
 #   bash sync-skills.sh                    # wire up every agent that is installed
@@ -107,6 +107,35 @@ link_into_place() {
   fi
   ln -s "$src" "$dest"
 }
+
+# Keep local instructions and unrelated links intact. All agents read the
+# same guidance, which refers to ~/.agents/ZEN.md even for external clones.
+link_guidance() {
+  local src="$1" dest="$2"
+  if [[ ! -f "$src" ]]; then
+    warn "missing $src"
+  elif [[ "$src" -ef "$dest" ]]; then
+    return 0
+  elif [[ -e "$dest" || -L "$dest" ]]; then
+    warn "$dest already exists; left alone"
+  else
+    mkdir -p "$(dirname "$dest")"
+    ln -s "$src" "$dest"
+  fi
+}
+
+if wants claude || wants codex || wants agy; then
+  link_guidance "$REPO/ZEN.md" "$HOME/.agents/ZEN.md"
+  if wants claude; then
+    link_guidance "$REPO/AGENTS.md" "$CLAUDE_DIR/rules/agent-skills.md"
+  fi
+  if wants codex; then
+    link_guidance "$REPO/AGENTS.md" "$CODEX_DIR/AGENTS.md"
+  fi
+  if wants agy; then
+    link_guidance "$REPO/AGENTS.md" "$AGY_DIR/rules/agent-skills.md"
+  fi
+fi
 
 # Link each skill into dir, and drop links into this repository that no longer resolve.
 link_each_skill() {
