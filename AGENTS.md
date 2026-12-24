@@ -6,14 +6,14 @@ For Julia and SciML work, follow `~/.agents/julia-sciml/rules/AGENTS.md`. Claude
 
 Consider the principles in `~/.agents/ZEN.md` when exercising judgement. They are advisory and may be departed from when circumstances warrant it.
 
-## Termux workspace
+## Workspace (Termux phone and Arch laptop)
 
-- Save the final image from any chat image generation or edit to `/data/data/com.termux/files/home/chat-images/` by default, including one-off previews. Create the folder if needed.
-- Copy the generated file to the folder with a descriptive, unique filename. Include the saved file path in the final response so it can be opened from Termux. Follow a different destination if the user specifies one.
+- Save the final image from any chat image generation or edit to `~/chat-images/` by default, including one-off previews. Create the folder if needed.
+- Copy the generated file to the folder with a descriptive, unique filename. Include the saved file's absolute path in the final response so it can be opened directly. Follow a different destination if the user specifies one.
 - For the image workshop, use `~/chat-images/WORKSHOP.md` for the workflow, `~/chat-images/draft.md` for the working prompt, and `~/chat-images/prompts/` for saved prompts.
 - Use the built-in chat image generator for this workflow. When asked to workshop a prompt, update the draft and wait for a generation request before generating. Use attached references or image paths supplied by the user. Save a reusable preset when the user asks to save a prompt.
 - For a request invoking the image workshop skill, load `~/chat-images/.agents/skills/image-workshop/SKILL.md`.
-- Use `tectonic` (already installed and cached in `~/.cache/Tectonic/`) as the default LaTeX-to-PDF compiler on Termux instead of installing multi-GB `texlive-installer` packages.
+- Use `tectonic` (cached in `~/.cache/Tectonic/`) as the default LaTeX-to-PDF compiler on both machines instead of installing multi-GB TeX Live packages; install it if it is missing.
 - When drafting research papers in LaTeX, use a neat, self-contained arXiv preprint style (Palatino/`mathpazo`, `microtype`, `booktabs`, `fancyhdr`, rule-framed title block, muted navy `hyperref`, embedded `thebibliography`, zero external `.sty` files) and compile to PDF with `tectonic`.
 
 ## Shell and logging
