@@ -34,7 +34,7 @@ How I would like you to work with me. These distil the principles and convention
 
 ## LaTeX papers
 
-- Compile with `tectonic`, not a full TeX Live install.
+- Compile with `tectonic` on the Termux phone (no full TeX Live install there) and `pdflatex` on the Arch laptop.
 - Use a neat, self-contained arXiv preprint style: Palatino (`mathpazo`), `microtype`, `booktabs`, `fancyhdr`, a rule-framed title block, muted navy `hyperref` links, an embedded `thebibliography`, and no external `.sty` files. Avoid raw Unicode dashes and quotes in the source.
 
 ## Images

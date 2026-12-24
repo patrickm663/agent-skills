@@ -13,7 +13,7 @@ Consider the principles in `~/.agents/ZEN.md` when exercising judgement. They ar
 - For the image workshop, use `~/chat-images/WORKSHOP.md` for the workflow, `~/chat-images/draft.md` for the working prompt, and `~/chat-images/prompts/` for saved prompts.
 - Use the built-in chat image generator for this workflow. When asked to workshop a prompt, update the draft and wait for a generation request before generating. Use attached references or image paths supplied by the user. Save a reusable preset when the user asks to save a prompt.
 - For a request invoking the image workshop skill, load `~/chat-images/.agents/skills/image-workshop/SKILL.md`.
-- Use `tectonic` (cached in `~/.cache/Tectonic/`) as the default LaTeX-to-PDF compiler on both machines instead of installing multi-GB TeX Live packages; install it if it is missing.
+- Compile LaTeX with `tectonic` on the Termux phone (cached in `~/.cache/Tectonic/`; do not install multi-GB TeX Live packages there) and with `pdflatex` on the Arch laptop, which has TeX Live installed.
 - When drafting research papers in LaTeX, use a neat, self-contained arXiv preprint style (Palatino/`mathpazo`, `microtype`, `booktabs`, `fancyhdr`, rule-framed title block, muted navy `hyperref`, embedded `thebibliography`, zero external `.sty` files) and compile to PDF with `tectonic`.
 
 ## Shell and logging
