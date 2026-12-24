@@ -4,6 +4,7 @@
 - Use the persistent `julia_eval` MCP tool (`mcp__julia__julia_eval` in Claude Code; `env_path` set to the repo root, or `<repo>/test` for `TestEnv`) for iterative execution, symbol inspection, and targeted test runs. Pass the same `julia_cmd` on every call: changing it restarts the session.
 - Reserve the shell tool (Bash in Claude Code, `run_command` in Antigravity) with `julia` strictly for **cold pre-finish verification** (`# cold-gate`) or `~/.agents/julia-sciml/scripts/quiet_pkg.jl`.
 - On struct layout changes (`invalid redefinition of constant`), call `julia_restart` instead of fighting stale `Revise` state.
+- For long `julia_eval` runs (more than about 10 minutes), redirect the script's output to a log file and, on Termux, run `termux-wake-lock` first and `termux-wake-unlock` afterwards, also when the run fails; without it Android throttles the session in the background. The MCP server sends keep-alive heartbeats, so the call itself does not time out.
 - Structure tests as isolated `@testitem` blocks (`ReTestItems.jl`) so individual tests can run without global state leakage.
 
 ## Output & Context Hygiene

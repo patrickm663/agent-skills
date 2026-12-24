@@ -26,6 +26,7 @@ Consider the principles in `~/.agents/ZEN.md` when exercising judgement. They ar
   `mkdir -p logs && <cmd> > logs/task.log 2>&1 && echo "OK" || { echo "FAILED"; tail -n 40 logs/task.log; exit 1; }`
 - Never read entire log files into context; inspect only `tail -n 40`, or search for relevant errors with `rg` or `grep`.
 - When inspecting Julia models, report scalar summaries, dimensions, return codes or small previews. Save diagnostic plots as files.
+- On the Termux phone, Android throttles Termux in the background (for example with the screen off): one benchmark got 8.5 minutes of CPU in 47 minutes. For any run expected to take more than about 10 minutes, run `termux-wake-lock` before starting it and `termux-wake-unlock` when it ends, including when it fails. The Arch laptop needs neither.
 
 ## Writing
 
