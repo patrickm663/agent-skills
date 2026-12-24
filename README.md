@@ -85,9 +85,10 @@ _23 skills in total._
 │       ├── SKILL.md          # frontmatter (name, description) + instructions
 │       ├── scripts/          # optional helpers the agent can run
 │       └── references/       # optional deep-dive notes, loaded on demand
-├── julia-sciml/              # Julia & SciML harness for Claude Code
+├── julia-sciml/              # Julia & SciML harness, one source for every agent
 │   ├── rules/AGENTS.md       # execution, output-hygiene and SciML rules
-│   └── scripts/              # MCP server, hooks and QuietPkg helper
+│   ├── scripts/              # MCP server, hooks (--agent claude|codex|agy) and QuietPkg helper
+│   └── antigravity/          # Antigravity plugin manifest and config, linking back to the above
 ├── agents/
 │   └── julia-reviewer.md     # read-only Julia & SciML review subagent
 ├── tools/
@@ -119,7 +120,7 @@ The script makes no assumptions about what is installed. It wires up an agent on
 | Claude Code | `${CLAUDE_CONFIG_DIR:-~/.claude}` | links each skill into `skills/`, plus `julia-sciml/` and the subagents in `agents/` |
 | Cursor | `~/.cursor` | makes `~/.cursor/skills` a link to this repository's `skills/` |
 | Codex CLI | `${CODEX_HOME:-~/.codex}` | relies on Codex reading `~/.agents/skills`; `--link-codex` also links each skill into `$CODEX_HOME/skills` |
-| Antigravity (`agy`) | `~/.gemini/config` | checks that `skills.json` lists `~/.agents/skills` and replaces plugin-bundled copies of these skills with links |
+| Antigravity (`agy`) | `~/.gemini/config` | checks that `skills.json` lists `~/.agents/skills`, replaces plugin-bundled copies of these skills with links, and makes `plugins/julia-sciml` a folder of links to `julia-sciml/antigravity/` (a copied plugin is moved to `plugin-backups/`) |
 
 To set up an agent that has not been run yet, or to limit the script to some agents, name them explicitly:
 
@@ -131,11 +132,11 @@ If you would rather cherry-pick, copy any single folder from `skills/` into your
 
 ## Julia & SciML harness
 
-Alongside the skills sits a small harness that keeps Julia sessions warm and quiet inside Claude Code. It is a port of a plugin I originally wrote for Antigravity, and it pairs naturally with the `sciml-*` and `julia-*` skills above.
+Alongside the skills sits a small harness that keeps Julia sessions warm and quiet. It began as a plugin I wrote for Antigravity and now serves Claude Code and Antigravity from the same files: the hook scripts take an `--agent` option to answer in each agent's format, and [julia-sciml/README.md](julia-sciml/README.md) describes the layout. It pairs naturally with the `sciml-*` and `julia-*` skills above.
 
 | Component | Purpose |
 | --- | --- |
-| `julia-sciml/scripts/julia_mcp_server.py` | Standard-library MCP server exposing `julia_eval`, `julia_restart` and `julia_list_sessions`, backed by a persistent `Revise` session |
+| `julia-sciml/scripts/julia_mcp_server.py` | Standard-library MCP server exposing `julia_eval`, `julia_restart` and `julia_list_sessions`, backed by a persistent `Revise` session; sends keep-alive heartbeats during long calls |
 | `julia-sciml/scripts/guard_bash.py` | `PreToolUse` hook that blocks unredirected `Pkg` output and cold `julia -e` loops (escape hatch: `# cold-gate`) |
 | `julia-sciml/scripts/session_context.py` | `SessionStart` hook that prints a three-line Julia, project and log-directory summary |
 | `julia-sciml/scripts/prune_julia_output.py` | Strips progress spam and prunes long SciML and AD stack traces |

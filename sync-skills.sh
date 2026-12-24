@@ -174,6 +174,39 @@ if wants codex; then
   fi
 fi
 
+# Antigravity: the julia-sciml plugin is a real folder whose entries link to
+# julia-sciml/antigravity/ here, so its manifest, hooks, MCP server, rules and
+# skills all come from this repository. (A real folder, not one link, because
+# Antigravity may not follow a symlinked plugin folder.) An existing copied
+# plugin is moved to plugin-backups/, never deleted.
+AGY_PLUGIN_SRC="$REPO/julia-sciml/antigravity"
+if wants agy && [[ -f "$AGY_PLUGIN_SRC/plugin.json" ]]; then
+  dest="$AGY_DIR/plugins/julia-sciml"
+  if [[ -L "$dest" ]]; then rm "$dest"; fi
+  if [[ -d "$dest" ]]; then
+    copied=0
+    for entry in "$dest"/* "$dest"/.[!.]*; do
+      [[ -e "$entry" || -L "$entry" ]] || continue
+      if [[ ! -L "$entry" ]]; then copied=1; break; fi
+    done
+    if [[ "$copied" -eq 1 ]]; then
+      backup="$AGY_DIR/plugin-backups/julia-sciml-$(date +%Y%m%d-%H%M%S)"
+      mkdir -p "$AGY_DIR/plugin-backups"
+      mv "$dest" "$backup"
+      warn "moved the copied julia-sciml plugin to $backup"
+    fi
+  fi
+  mkdir -p "$dest"
+  for entry in "$dest"/*; do
+    if [[ -L "$entry" && ! -e "$entry" ]]; then rm "$entry"; fi
+  done
+  agy_plugin_links=0
+  for entry in "$AGY_PLUGIN_SRC"/*; do
+    if link_into_place "$entry" "$dest/$(basename "$entry")"; then agy_plugin_links=$((agy_plugin_links + 1)); fi
+  done
+  AGY_PLUGIN_STATUS="julia-sciml plugin: $agy_plugin_links link(s)"
+fi
+
 # Antigravity: check that its skills.json lists ~/.agents/skills, and replace
 # plugin-bundled copies of these skills with links so there is one source of truth.
 if wants agy; then
@@ -188,13 +221,17 @@ if wants agy; then
     [[ -e "$plugin_skill" || -L "$plugin_skill" ]] || continue
     name="$(basename "$plugin_skill")"
     [[ -f "$CANON/$name/SKILL.md" ]] || continue
+    # Already this repository's skill (possibly via a relative link inside the repo): leave it.
+    if [[ -d "$plugin_skill" && "$(cd "$plugin_skill" && pwd -P)" == "$CANON/$name" ]]; then
+      plugin_links=$((plugin_links + 1)); continue
+    fi
     if [[ ! -L "$plugin_skill" || "$(readlink "$plugin_skill")" != "$CANON/$name" ]]; then
       rm -rf "$plugin_skill"
       ln -s "$CANON/$name" "$plugin_skill"
     fi
     plugin_links=$((plugin_links + 1))
   done
-  STATUS_agy="$agy_json; $plugin_links plugin link(s); $SHARED_STATUS"
+  STATUS_agy="$agy_json; $plugin_links plugin skill link(s); ${AGY_PLUGIN_STATUS:-julia-sciml plugin: skipped}; $SHARED_STATUS"
 fi
 
 # Repository hook: point core.hooksPath at the tracked .githooks/ folder so the

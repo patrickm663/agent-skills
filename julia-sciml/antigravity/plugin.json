@@ -1,0 +1,7 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "julia-sciml",
+  "displayName": "Julia & SciML",
+  "version": "0.2.0",
+  "description": "Persistent Revise-backed Julia & SciML workflow with stacktrace pruning, quiet Pkg wrappers, perf/AD verification skills, and cold-process gating."
+}

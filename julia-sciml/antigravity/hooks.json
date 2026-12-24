@@ -1,0 +1,39 @@
+{
+  "julia-session-context": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ./scripts/session_context.py --agent agy",
+        "timeout": 5
+      }
+    ]
+  },
+  "julia-bash-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./scripts/guard_bash.py --agent agy",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "julia-output-pruner": {
+    "PostToolUse": [
+      {
+        "matcher": "mcp_julia-sciml_julia_.*|call_mcp_tool|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./scripts/prune_julia_output.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

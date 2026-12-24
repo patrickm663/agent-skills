@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "julia": {
+      "command": "python3",
+      "args": [
+        "-c",
+        "import os, runpy, sys; r = os.environ.get('PLUGIN_ROOT') or os.path.expanduser('~/.gemini/config/plugins/julia-sciml'); p = os.path.join(r, 'scripts', 'julia_mcp_server.py'); sys.argv = [p, *sys.argv[1:]]; runpy.run_path(p, run_name='__main__')",
+        "--threads=2",
+        "--startup-file=no"
+      ],
+      "env": {
+        "CI": "true",
+        "NO_COLOR": "1",
+        "TERM": "dumb",
+        "JULIA_PKG_PRECOMPILE_AUTO": "0",
+        "JULIA_NUM_PRECOMPILE_TASKS": "1"
+      }
+    }
+  }
+}
