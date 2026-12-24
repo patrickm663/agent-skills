@@ -165,6 +165,13 @@ if wants claude; then
       if link_into_place "$agent" "$CLAUDE_DIR/agents/$(basename "$agent")"; then agents_linked=$((agents_linked + 1)); fi
     done
   fi
+  if [[ -f "$REPO/config/claude/CLAUDE.md" ]]; then
+    if link_into_place "$REPO/config/claude/CLAUDE.md" "$CLAUDE_DIR/CLAUDE.md"; then
+      extras="$extras; CLAUDE.md linked"
+    else
+      extras="$extras; CLAUDE.md is a real file (link it to config/claude/CLAUDE.md to share instructions)"
+    fi
+  fi
   STATUS_claude="$n/$TOTAL skill(s) in $CLAUDE_DIR/skills$extras; $agents_linked subagent(s)"
 fi
 
@@ -200,12 +207,21 @@ if wants codex || wants agy; then
 fi
 
 # Codex: reads ~/.agents/skills natively; --link-codex also links into $CODEX_HOME/skills.
+# Its global instructions file $CODEX_HOME/AGENTS.md is a link to this repository's AGENTS.md.
 if wants codex; then
+  codex_rules="AGENTS.md: skipped"
+  if [[ -f "$REPO/AGENTS.md" ]]; then
+    if link_into_place "$REPO/AGENTS.md" "$CODEX_DIR/AGENTS.md"; then
+      codex_rules="AGENTS.md linked"
+    else
+      codex_rules="AGENTS.md is a real file (link it to $REPO/AGENTS.md to share instructions)"
+    fi
+  fi
   if [[ "$LINK_CODEX" -eq 1 ]]; then
     n="$(link_each_skill "$CODEX_DIR/skills")"
-    STATUS_codex="$n/$TOTAL skill(s) in $CODEX_DIR/skills; $SHARED_STATUS"
+    STATUS_codex="$codex_rules; $n/$TOTAL skill(s) in $CODEX_DIR/skills; $SHARED_STATUS"
   else
-    STATUS_codex="native via $SHARED_STATUS"
+    STATUS_codex="$codex_rules; skills native via $SHARED_STATUS"
   fi
 fi
 
@@ -265,6 +281,16 @@ if wants agy && [[ -f "$AGY_PLUGIN_SRC/plugin.json" ]]; then
   AGY_PLUGIN_STATUS="julia-sciml plugin: $agy_plugin_links link(s)"
 fi
 
+# Antigravity: its global rules file ~/.gemini/GEMINI.md is a link to this
+# repository's AGENTS.md (the shared instructions); a real file is left alone.
+if wants agy && [[ -f "$REPO/AGENTS.md" ]]; then
+  if link_into_place "$REPO/AGENTS.md" "$(dirname "$AGY_DIR")/GEMINI.md"; then
+    AGY_RULES_STATUS="GEMINI.md -> AGENTS.md"
+  else
+    AGY_RULES_STATUS="GEMINI.md is a real file (link it to $REPO/AGENTS.md to share instructions)"
+  fi
+fi
+
 # Antigravity: check that its skills.json lists ~/.agents/skills, and replace
 # plugin-bundled copies of these skills with links so there is one source of truth.
 if wants agy; then
@@ -289,7 +315,7 @@ if wants agy; then
     fi
     plugin_links=$((plugin_links + 1))
   done
-  STATUS_agy="$agy_json; $plugin_links plugin skill link(s); ${AGY_PLUGIN_STATUS:-julia-sciml plugin: skipped}; $SHARED_STATUS"
+  STATUS_agy="$agy_json; ${AGY_RULES_STATUS:-GEMINI.md: skipped}; $plugin_links plugin skill link(s); ${AGY_PLUGIN_STATUS:-julia-sciml plugin: skipped}; $SHARED_STATUS"
 fi
 
 # Repository hook: point core.hooksPath at the tracked .githooks/ folder so the
