@@ -12,7 +12,7 @@ One canonical copy lives here, and `sync-skills.sh` links it into every agent th
 
 [The Zen of Agents](ZEN.md) offers ten optional principles for all agents.
 
-[AGENTS.md](AGENTS.md) holds the instructions shared by every agent (workspace conventions, shell and logging hygiene, writing style and this repository's workflow). The sync script wires it into Claude Code, Codex and Antigravity, so there is one copy to edit.
+[AGENTS.md](AGENTS.md) holds the instructions shared by every agent (workspace conventions, shell and logging hygiene, writing style and this repository's workflow). The sync script wires it into Claude Code, Codex and Antigravity, so there is one copy to edit. For chat assistants without file access (Claude and Gemini on the web or mobile), [chat/INSTRUCTIONS.md](chat/INSTRUCTIONS.md) distils the same principles and conventions into instructions to paste into a Claude Project or a Gemini Gem.
 
 ## Catalogue
 
