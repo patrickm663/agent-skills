@@ -1,6 +1,12 @@
-# Termux workspace preferences
+# Shared agent instructions
+
+These instructions apply to every coding agent on this machine. Claude Code imports this file through `~/.claude/CLAUDE.md` (a link to `config/claude/CLAUDE.md` here), while `~/.gemini/GEMINI.md` (Antigravity) and `~/.codex/AGENTS.md` (Codex) are links to it. `bash ~/.agents/sync-skills.sh` sets up those links. Edit it here, in the agent-skills repository, rather than through those paths.
+
+For Julia and SciML work, follow `~/.agents/julia-sciml/rules/AGENTS.md`. Claude Code imports those rules and Antigravity loads them through its julia-sciml plugin; other agents should read them before starting.
 
 Consider the principles in `~/.agents/ZEN.md` when exercising judgement. They are advisory and may be departed from when circumstances warrant it.
+
+## Termux workspace
 
 - Save the final image from any chat image generation or edit to `/data/data/com.termux/files/home/chat-images/` by default, including one-off previews. Create the folder if needed.
 - Copy the generated file to the folder with a descriptive, unique filename. Include the saved file path in the final response so it can be opened from Termux. Follow a different destination if the user specifies one.
@@ -12,10 +18,20 @@ Consider the principles in `~/.agents/ZEN.md` when exercising judgement. They ar
 
 ## Shell and logging
 
-- Use quiet flags for downloads and dependency operations when available. Redirect progress bars, precompilation output and training logs to a task-specific log file. On failure, inspect the last 40 lines or search for relevant errors with `rg`.
-- For Julia package operations, pass a log file as `io` where supported. Report scalar summaries, dimensions, return codes or small previews when inspecting Julia models. Save diagnostic plots as files.
+- Never stream progress bars, package precompilation output or full training logs to stdout/stderr.
+- Always pass quiet flags (`curl -sSL`, `git clone -q`, `pip install -q`).
+- For Julia `Pkg` operations (`Pkg.add`, `Pkg.instantiate`, `Pkg.precompile`), redirect output via `io=open("logs/pkg.log", "w")` instead of printing to the terminal.
+- Redirect verbose commands to `logs/<task>.log` and print only a short status line on success or the last 40 lines on failure:
+  `mkdir -p logs && <cmd> > logs/task.log 2>&1 && echo "OK" || { echo "FAILED"; tail -n 40 logs/task.log; exit 1; }`
+- Never read entire log files into context; inspect only `tail -n 40`, or search for relevant errors with `rg` or `grep`.
+- When inspecting Julia models, report scalar summaries, dimensions, return codes or small previews. Save diagnostic plots as files.
 
 ## Writing
 
-- Use South African or British English in authored documents, reports, READMEs and papers. Preserve exact code identifiers and proper nouns.
-- Favour clear, well-paced paragraphs in long-form technical writing.
+- Use South African or British English (`modelling`, `normalised`, `regularisation`, `behaviour`, `optimisation`, `judgement`) in authored documents, reports, READMEs and papers, preserving exact code identifiers and proper nouns.
+- In long-form technical writing (papers, memos, READMEs), favour clear, discursive, well-paced paragraphs over terse telegraphic phrasing.
+
+## Skills repository (`~/.agents`)
+
+- `~/.agents` is the local clone of `patrickm663/agent-skills` and the single source of truth for skills, this file, `ZEN.md` and the Julia/SciML harness. Edit files there, never the copies or links installed in an agent's config folder, and run `bash ~/.agents/sync-skills.sh` after adding a skill.
+- After editing skills under `~/.agents/skills/` (including approved `/learn` proposals), remove any stray `__pycache__`/`.pyc` files under `~/.agents/skills/`, run `python3 -B ~/.agents/tools/skills.py check` and `python3 -B ~/.agents/tools/skills.py readme --check` (regenerating `README.md` via `python3 -B ~/.agents/tools/skills.py readme` if skill names or descriptions changed), commit atomically per skill following `clean-commits` (`Type(scope): subject`, body lines at most 72 characters), validate with `python3 -B ~/.agents/skills/clean-commits/scripts/check_commit_msg.py --range origin/main..HEAD`, and push to `origin main`.
