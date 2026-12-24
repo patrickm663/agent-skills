@@ -4,9 +4,11 @@ using Dates
 using Pkg
 
 function _log_dir()::String
-    override = get(ENV, "AGY_LOG_DIR", "")
-    !isempty(override) && return override
-    return joinpath(get(ENV, "TMPDIR", "/tmp"), "agy-logs")
+    for key in ("JULIA_SCIML_LOG_DIR", "AGY_LOG_DIR")
+        override = get(ENV, key, "")
+        !isempty(override) && return override
+    end
+    return joinpath(tempdir(), "julia-sciml-logs")
 end
 
 function _direct_deps()::Dict{String,Union{VersionNumber,Nothing}}
@@ -47,7 +49,7 @@ end
     run_pkg(action::Symbol, pkgs::AbstractVector{<:AbstractString}=String[])
 
 Execute a Pkg mutation (`:add`, `:rm`, `:up`, `:resolve`, `:instantiate`, `:precompile`, `:status`)
-with stdout, stderr, and Pkg IO redirected to `\${AGY_LOG_DIR:-\${TMPDIR:-/tmp}}/agy-logs/pkg-*.log`.
+with stdout, stderr, and Pkg IO redirected to `\$JULIA_SCIML_LOG_DIR/pkg-*.log` (default `<tempdir>/julia-sciml-logs`).
 """
 function run_pkg(action::Symbol, pkgs::AbstractVector{<:AbstractString}=String[])
     log_dir = _log_dir()

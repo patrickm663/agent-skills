@@ -1,12 +1,13 @@
 #!/data/data/com.termux/files/usr/bin/env python3
 """PostToolUse hook: strip ANSI/CR spam and prune Julia/SciML stacktraces.
-Spills full logs to ${AGY_LOG_DIR:-${TMPDIR:-/tmp}}/agy-logs/ (Arch & Termux safe).
+Spills full logs to $JULIA_SCIML_LOG_DIR (default: <tempdir>/julia-sciml-logs; Arch & Termux safe).
 """
 
 import json
 import os
 import re
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -43,11 +44,10 @@ INTERNAL_FRAME_HINTS = (
 
 
 def get_log_dir() -> Path:
-    override = os.environ.get("AGY_LOG_DIR")
+    override = os.environ.get("JULIA_SCIML_LOG_DIR") or os.environ.get("AGY_LOG_DIR")
     if override:
         return Path(override)
-    tmpdir = os.environ.get("TMPDIR") or "/tmp"
-    return Path(tmpdir) / "agy-logs"
+    return Path(tempfile.gettempdir()) / "julia-sciml-logs"
 
 
 def is_julia_call(payload: dict) -> bool:
