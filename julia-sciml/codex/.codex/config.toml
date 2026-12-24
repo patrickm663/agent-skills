@@ -1,0 +1,12 @@
+[mcp_servers.julia]
+command = "python3"
+args = ["/data/data/com.termux/files/home/julia-sciml-codex/scripts/julia_mcp_server.py"]
+tool_timeout_sec = 240
+env_vars = ["JULIA_SCIML_LOG_DIR", "TMPDIR"]
+
+[mcp_servers.julia.env]
+CI = "true"
+NO_COLOR = "1"
+TERM = "dumb"
+JULIA_PKG_PRECOMPILE_AUTO = "0"
+JULIA_NUM_PRECOMPILE_TASKS = "1"

@@ -5,6 +5,8 @@
 #   bash sync-skills.sh                    # wire up every agent that is installed
 #   bash sync-skills.sh --agents claude    # only these agents (comma-separated)
 #   bash sync-skills.sh --link-codex       # also link into $CODEX_HOME/skills
+#   bash sync-skills.sh --codex-workbench ~/julia-sciml-codex
+#                                          # also link the Julia/SciML Codex workbench
 #
 # Run it with bash rather than ./ so it also works on Termux, where /usr/bin/env
 # only exists while termux-exec is active.
@@ -33,12 +35,16 @@ usage() {
 
 REQUESTED=""
 LINK_CODEX=0
+CODEX_WB=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --agents) [[ $# -ge 2 ]] || { echo "Error: --agents needs a value" >&2; exit 1; }
               REQUESTED="${2//,/ }"; shift 2 ;;
     --agents=*) REQUESTED="${1#--agents=}"; REQUESTED="${REQUESTED//,/ }"; shift ;;
     --link-codex) LINK_CODEX=1; shift ;;
+    --codex-workbench) [[ $# -ge 2 ]] || { echo "Error: --codex-workbench needs a folder" >&2; exit 1; }
+                       CODEX_WB="$2"; shift 2 ;;
+    --codex-workbench=*) CODEX_WB="${1#--codex-workbench=}"; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Error: unknown argument '$1' (try --help)" >&2; exit 1 ;;
   esac
@@ -174,6 +180,29 @@ if wants codex; then
   fi
 fi
 
+# Codex workbench (opt-in, as it lives outside any agent's config folder): the
+# folder becomes a link to julia-sciml/codex/. A real folder already there is
+# moved aside to <folder>.backup-<timestamp>, never deleted.
+WB_STATUS=""
+if [[ -n "$CODEX_WB" ]]; then
+  wb_src="$REPO/julia-sciml/codex"
+  if [[ ! -d "$wb_src" ]]; then
+    WB_STATUS="workbench skipped (no $wb_src)"
+  else
+    if [[ -d "$CODEX_WB" && ! -L "$CODEX_WB" ]]; then
+      wb_backup="$CODEX_WB.backup-$(date +%Y%m%d-%H%M%S)"
+      mv "$CODEX_WB" "$wb_backup"
+      warn "moved the copied workbench $CODEX_WB to $wb_backup"
+    fi
+    mkdir -p "$(dirname "$CODEX_WB")"
+    if link_into_place "$wb_src" "$CODEX_WB"; then
+      WB_STATUS="workbench $CODEX_WB -> $wb_src"
+    else
+      WB_STATUS="workbench skipped ($CODEX_WB is in the way)"
+    fi
+  fi
+fi
+
 # Antigravity: the julia-sciml plugin is a real folder whose entries link to
 # julia-sciml/antigravity/ here, so its manifest, hooks, MCP server, rules and
 # skills all come from this repository. (A real folder, not one link, because
@@ -269,6 +298,7 @@ fi
 
 echo "Repository: $REPO ($TOTAL skills)"
 echo "Git hook:   $HOOK_STATUS"
+if [[ -n "$WB_STATUS" ]]; then echo "Codex:      $WB_STATUS"; fi
 echo "-------------------------------------------------------------"
 status_of() {
   case "$1" in

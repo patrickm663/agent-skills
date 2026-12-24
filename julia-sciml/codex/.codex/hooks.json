@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 /data/data/com.termux/files/home/julia-sciml-codex/scripts/session_context.py --agent codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

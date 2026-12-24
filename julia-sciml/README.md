@@ -9,10 +9,11 @@ A persistent `Revise`-backed Julia & SciML harness: an MCP server for warm Julia
 | `scripts/` | The MCP server, hooks and Julia helpers | all agents |
 | `rules/AGENTS.md` | Engineering rules, written to read correctly in any agent | all agents |
 | `antigravity/` | Antigravity plugin manifest, `hooks.json` and `mcp_config.json`; its `scripts/`, `rules/`, `agents/` and `skills/` link back to the shared copies | Antigravity |
+| `codex/` | Codex workbench: `AGENTS.md`, `.codex/` config, hook and reviewer agent, and a ZIP builder for ChatGPT skills; its `scripts/` and `.agents/skills/` link back to the shared copies | Codex, ChatGPT |
 | `../skills/` | The three skills, shared with the rest of the library | all agents |
-| `../agents/julia-reviewer.md` | Read-only reviewer subagent | Claude Code, Antigravity |
+| `../agents/julia-reviewer.md` | Read-only reviewer subagent (Codex has its own TOML version in `codex/.codex/agents/`) | Claude Code, Antigravity |
 
-`sync-skills.sh` at the repository root wires everything up: it links this folder to `~/.claude/julia-sciml` for Claude Code, and makes `~/.gemini/config/plugins/julia-sciml` a folder of links to `antigravity/`.
+`sync-skills.sh` at the repository root wires everything up: it links this folder to `~/.claude/julia-sciml` for Claude Code, makes `~/.gemini/config/plugins/julia-sciml` a folder of links to `antigravity/`, and, with `--codex-workbench ~/julia-sciml-codex`, links the Codex workbench to `codex/`. Folders that were copies are moved to a dated backup, never deleted.
 
 ## One script, several hook protocols
 
