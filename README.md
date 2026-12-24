@@ -19,12 +19,12 @@ One canonical copy lives here, and `sync-skills.sh` links it into every agent th
 | Skill | What it does |
 | --- | --- |
 | [`sciml-termux-workbench`](skills/sciml-termux-workbench/SKILL.md) | Run and optimize Julia SciML modeling workflows (ODEs, stiff ODEs, SDEs, DAEs, Universal Differential Equations, PINNs, SINDy) on Termux/Android within mobile RAM and CPU budgets. |
-| [`sciml-verify`](skills/sciml-verify/SKILL.md) | Verify SciML models, AD gradients (DifferentiationInterface vs FiniteDifferences), solver retcode/tolerance convergence, and headless CairoMakie diagnostic PNG export. |
+| [`sciml-verify`](skills/sciml-verify/SKILL.md) | Verify Julia SciML solver behaviour, tolerance sensitivity, loss gradients and mechanistic parameter fits. |
 | [`sciml-idea-pitcher`](skills/sciml-idea-pitcher/SKILL.md) | Generate 3 creative, scientifically grounded SciML research ideas and elevator pitches from any domain, phenomenon, or curiosity—complete with mechanistic-vs-neural hooks, public dataset angles, and Termux-viable… |
 | [`paper-to-sciml-impl`](skills/paper-to-sciml-impl/SKILL.md) | Extract mathematical formulations from arXiv papers or local PDFs using pypdf and turn them into structured research notes and minimal, verified SciML or quantitative prototypes. |
 | [`pluto-mobile-lab`](skills/pluto-mobile-lab/SKILL.md) | Author, launch, control, and export reactive Pluto.jl notebooks on Termux and Android browsers using the local Pluto installation. |
-| [`julia-cold-gate`](skills/julia-cold-gate/SKILL.md) | Run fresh cold-process Julia verification (ReTestItems or Pkg.test plus optional Aqua.test_all) with failure-only compact output before committing or finishing a task. |
-| [`julia-perf-audit`](skills/julia-perf-audit/SKILL.md) | Run compact type-stability, dynamic-dispatch, allocation, and microbenchmark audits on Julia functions or packages using JET, Chairmarks, and @allocated. |
+| [`julia-cold-gate`](skills/julia-cold-gate/SKILL.md) | Run a fresh Julia package test process to check source, dependency or precompilation changes. |
+| [`julia-perf-audit`](skills/julia-perf-audit/SKILL.md) | Audit Julia performance, allocations, type stability and dynamic dispatch. |
 
 ### Quantitative finance
 

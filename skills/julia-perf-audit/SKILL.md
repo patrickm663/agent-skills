@@ -1,30 +1,18 @@
 ---
 name: julia-perf-audit
-description: Run compact type-stability, dynamic-dispatch, allocation, and microbenchmark audits on Julia functions or packages using JET, Chairmarks, and @allocated.
+description: Audit Julia performance, allocations, type stability and dynamic dispatch. Use for hot functions, compiler diagnostics, unexpectedly slow Julia code or a suspected Julia performance regression.
 ---
 
-# Julia Performance & Type-Stability Audit
+# Julia performance audit
 
-Use this skill when auditing hot loops, checking for runtime dispatch or hidden allocations, or investigating Julia performance regressions.
+Resolve [scripts/audit.jl](scripts/audit.jl) beside this skill and use the target package's Julia project. Prefer a warm Julia session through `julia_eval` when available, setting `env_path` to the absolute project root. Otherwise run a driver with `julia --startup-file=no --project=/path/to/project driver.jl` and warm the target call in the same process. If Julia is unavailable, provide a runnable audit script and identify the measurements that still need execution.
 
-## Workflow
-1. Run inside the warm `julia_eval` MCP session (never cold bash unless explicitly verifying precompilation).
-2. Include the compact helper script from this skill directory:
-   ```julia
-   include("<skill_dir>/scripts/audit.jl");
-   ```
-3. Audit a specific call signature with realistic, concrete input values:
-   ```julia
-   JuliaPerfAudit.audit_call(my_kernel, (x_sample, p_sample); target_modules=(MyPkg,))
-   ```
-4. For package-wide static checks, run:
-   ```julia
-   JuliaPerfAudit.audit_package(MyPkg)
-   ```
-5. Interpret the fixed-budget output (top 5 unique `JET` reports, warmup-excluded `@allocated` bytes, `Chairmarks.@be` min time & allocs). Only open the spill log in `${AGY_LOG_DIR:-${TMPDIR:-/tmp}}/agy-logs/` if an issue needs deeper call-site context.
+Load the target package and include the helper once per Julia session. Supply concrete, representative inputs. Use repeatable inputs or reset state between runs for a mutating or stochastic kernel.
 
-## Fix Priority Order
-1. Eliminate `Core.Box` captured variables (`let` blocks or explicit structs).
-2. Concretize struct fields and container element types (`Vector{Float64}`, not `Vector{Real}`).
-3. Replace dynamic dispatch on abstract types with function barriers.
-4. Preallocate scratch buffers outside inner loops (except on reverse-mode AD paths that forbid mutation).
+```julia
+include("/absolute/path/to/audit.jl");
+JuliaPerfAudit.audit_call(my_kernel, (x_sample, p_sample); target_modules=(MyPkg,))
+JuliaPerfAudit.audit_package(MyPkg)
+```
+
+Choose the call audit for a specific signature and the package audit for package-wide JET diagnostics. The call audit reports bytes allocated after warmup, up to five JET findings and timing if Chairmarks is available. Set `benchmark=false` for calls with side effects or when only allocations and inference matter. Full JET output spills to `$JULIA_SCIML_LOG_DIR`; open it only when a finding needs deeper call-site context. Report missing optional tools and use `@code_warntype` for targeted inference checks when JET is unavailable. Follow a diagnostic to its source before suggesting a function barrier, a concrete field or element type, a fix for a captured binding, or preallocation compatible with the project's AD backend.

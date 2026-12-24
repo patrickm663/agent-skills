@@ -1,29 +1,26 @@
-#!/data/data/com.termux/files/usr/bin/env julia
-"""Cold-process verification gate: ReTestItems (or Pkg.test) + optional Aqua.test_all.
-Quiet on pass; prints concise failure summary + spill log path on error.
-"""
-
 using Dates
 using Pkg
 using TOML
 
 function log_dir()::String
-    override = get(ENV, "AGY_LOG_DIR", "")
+    override = get(ENV, "JULIA_SCIML_LOG_DIR", get(ENV, "AGY_LOG_DIR", ""))
     !isempty(override) && return override
-    return joinpath(get(ENV, "TMPDIR", "/tmp"), "agy-logs")
+    return joinpath(tempdir(), "julia-sciml-logs")
 end
 
 function parse_args(args)
     run_aqua = false
     no_retest = false
     filter_str = ""
-    for a in args
-        if a == "--aqua"
+    for arg in args
+        if arg == "--aqua"
             run_aqua = true
-        elseif a == "--no-retest"
+        elseif arg == "--no-retest"
             no_retest = true
-        elseif startswith(a, "--filter=")
-            filter_str = split(a, "="; limit=2)[2]
+        elseif startswith(arg, "--filter=")
+            filter_str = split(arg, "="; limit=2)[2]
+        else
+            throw(ArgumentError("Unknown option: $arg"))
         end
     end
     return (; run_aqua, no_retest, filter_str)
@@ -39,7 +36,7 @@ function has_testitems()::Bool
     isdir("test") || return false
     for (root, _, fnames) in walkdir("test")
         for f in fnames
-            endswith(f, ".jl") || continue
+            (endswith(f, "_test.jl") || endswith(f, "_tests.jl")) || continue
             occursin("@testitem", read(joinpath(root, f), String)) && return true
         end
     end
@@ -60,23 +57,20 @@ function main()
     try
         open(log_path, "w") do io
             redirect_stdio(stdout=io, stderr=io) do
-                use_retest = !opts.no_retest && has_testitems()
+                use_retest = !opts.no_retest && has_testitems() &&
+                    Base.find_package("ReTestItems") !== nothing
+                if !isempty(opts.filter_str) && !use_retest
+                    error("--filter requires ReTestItems and discoverable test item files")
+                end
                 if use_retest
-                    try
-                        @eval Main using ReTestItems
-                        runner = "ReTestItems"
-                        if isempty(opts.filter_str)
-                            Main.ReTestItems.runtests(pwd())
-                        else
-                            Main.ReTestItems.runtests(pwd(); name=Regex(opts.filter_str))
-                        end
-                    catch err
-                        if err isa ArgumentError && occursin("ReTestItems", string(err))
-                            runner = "Pkg.test"
-                            Pkg.test(; io=io)
-                        else
-                            rethrow()
-                        end
+                    @eval Main using ReTestItems: ReTestItems, @testitem, @testsetup
+                    retest = Base.invokelatest(getglobal, Main, :ReTestItems)
+                    runner = "ReTestItems"
+                    if isempty(opts.filter_str)
+                        Base.invokelatest(retest.runtests, "test")
+                    else
+                        matches = item -> occursin(opts.filter_str, item.name)
+                        Base.invokelatest(retest.runtests, matches, "test")
                     end
                 else
                     Pkg.test(; io=io)
@@ -84,30 +78,29 @@ function main()
 
                 if opts.run_aqua
                     pkg_name = project_pkg_name()
-                    if pkg_name !== nothing
-                        try
-                            @eval Main using Aqua
-                            @eval Main using $(Symbol(pkg_name))
-                            Main.Aqua.test_all(getfield(Main, Symbol(pkg_name)))
-                            aqua_status = "PASS"
-                        catch err
-                            if err isa ArgumentError && occursin("Aqua", string(err))
-                                aqua_status = "not-installed"
-                            else
-                                aqua_status = "FAIL"
-                                rethrow()
-                            end
-                        end
+                    if pkg_name === nothing
+                        aqua_status = "unnamed-project"
+                    elseif Base.find_package("Aqua") === nothing
+                        aqua_status = "not-installed"
+                    else
+                        aqua_status = "FAIL"
+                        @eval Main import Aqua
+                        @eval Main import $(Symbol(pkg_name))
+                        aqua = Base.invokelatest(getglobal, Main, :Aqua)
+                        pkg = Base.invokelatest(getglobal, Main, Symbol(pkg_name))
+                        Base.invokelatest(aqua.test_all, pkg)
+                        aqua_status = "PASS"
                     end
                 end
             end
         end
     catch err
         dt = round(time() - t0; digits=1)
-        lines = isfile(log_path) ? readlines(log_path) : String[]
-        tail = join(lines[max(1, end - 24):end], "\n")
-        println(stderr, "COLD_GATE [FAIL] runner=$(runner) aqua=$(aqua_status) ($(dt)s): $(sprint(showerror, err))")
-        println(stderr, "--- log tail ($(log_path)) ---\n$(tail)")
+        open(log_path, "a") do io
+            println(io, sprint(showerror, err))
+        end
+        println(stderr, "COLD_GATE [FAIL] runner=$(runner) aqua=$(aqua_status) ($(dt)s) | log: $(log_path)")
+        run(pipeline(`tail -n 25 $log_path`; stdout=stderr))
         exit(1)
     end
 

@@ -1,12 +1,11 @@
 module SciMLVerify
 
 using Dates
-using LinearAlgebra
 
 function _log_dir()::String
-    override = get(ENV, "AGY_LOG_DIR", "")
+    override = get(ENV, "JULIA_SCIML_LOG_DIR", get(ENV, "AGY_LOG_DIR", ""))
     !isempty(override) && return override
-    return joinpath(get(ENV, "TMPDIR", "/tmp"), "agy-logs")
+    return joinpath(tempdir(), "julia-sciml-logs")
 end
 
 function _spill(prefix::String, content::String)::String
@@ -34,13 +33,13 @@ function check_gradient(f, backend, x::AbstractArray{<:Real}; rtol::Real=1e-5, a
     g_ad = Base.invokelatest(DI.gradient, f, backend, x)
     g_fd = Base.invokelatest(DI.gradient, f, fd_backend, x)
 
-    n_bad = count(v -> isnan(v) || isinf(v), g_ad)
+    n_bad = count(!isfinite, g_ad) + count(!isfinite, g_fd)
     abs_err = abs.(g_ad .- g_fd)
     rel_err = abs_err ./ max.(abs.(g_fd), atol)
     max_abs, idx_abs = findmax(abs_err)
     max_rel, idx_rel = findmax(rel_err)
 
-    passed = (n_bad == 0) && all((abs_err .<= atol) .| (rel_err .<= rtol))
+    passed = (n_bad == 0) && all(abs_err .<= max.(atol, rtol .* abs.(g_fd)))
     status = passed ? "PASS" : "FAIL"
 
     println("AD_CHECK [$(status)] backend=$(typeof(backend)) len=$(length(x)) nan_inf=$(n_bad) max_abs=$(round(max_abs; sigdigits=3))@$(idx_abs) max_rel=$(round(max_rel; sigdigits=3))@$(idx_rel)")
@@ -66,10 +65,7 @@ function check_sol(sol)
     @eval Main using SciMLBase
     SB = Base.invokelatest(getglobal, Main, :SciMLBase)
     ok_code = Base.invokelatest(SB.successful_retcode, sol)
-    n_nonfinite = 0
-    for u in sol.u
-        n_nonfinite += count(v -> !isfinite(v), u)
-    end
+    n_nonfinite = sum(u -> u isa Number ? Int(!isfinite(u)) : count(!isfinite, u), sol.u; init=0)
     passed = ok_code && (n_nonfinite == 0)
     status = passed ? "PASS" : "FAIL"
     println("SOL_CHECK [$(status)] retcode=$(sol.retcode) n_steps=$(length(sol.t)) nonfinite=$(n_nonfinite)")
@@ -86,7 +82,7 @@ function check_convergence(prob, alg; reltols=(1e-6, 1e-8), abstol_scale=1e-2, k
     SB = Base.invokelatest(getglobal, Main, :SciMLBase)
     s1 = Base.invokelatest(SB.solve, prob, alg; reltol=reltols[1], abstol=reltols[1] * abstol_scale, save_everystep=false, kwargs...)
     s2 = Base.invokelatest(SB.solve, prob, alg; reltol=reltols[2], abstol=reltols[2] * abstol_scale, save_everystep=false, kwargs...)
-    ok = Base.invokelatest(SB.successful_retcode, s1) && Base.invokelatest(SB.successful_retcode, s2)
+    ok = check_sol(s1).passed & check_sol(s2).passed
     diff_inf = ok ? maximum(abs.(s1.u[end] .- s2.u[end])) : Inf
     println("CONV_CHECK [$(ok ? "OK" : "FAIL")] reltols=$(reltols) final_linf_diff=$(round(diff_inf; sigdigits=3)) retcodes=($(s1.retcode), $(s2.retcode))")
     return (; ok, diff_inf, retcodes=(s1.retcode, s2.retcode))

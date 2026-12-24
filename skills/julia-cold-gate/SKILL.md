@@ -1,23 +1,22 @@
 ---
 name: julia-cold-gate
-description: Run fresh cold-process Julia verification (ReTestItems or Pkg.test plus optional Aqua.test_all) with failure-only compact output before committing or finishing a task.
+description: Run a fresh Julia package test process to check source, dependency or precompilation changes. Use for cold tests, ReTestItems, Pkg.test, Aqua, and issues that a warm Revise session can hide.
 ---
 
-# Julia Cold Pre-Finish Verification Gate
+# Cold Julia package verification
 
-Warm `Revise` sessions can hide missing `using` statements, stale struct redefinitions, or load-order bugs. Run this skill via your shell command tool (`run_command` / Bash) before declaring work complete on any `src/` or `Project.toml` edit.
+From the package root, resolve [scripts/cold_gate.jl](scripts/cold_gate.jl) beside this skill and run it in a fresh Julia process. Prefer the repository's documented test entry point when it differs from the helper. If the project or Julia runtime is unavailable, provide the command and say which checks are pending.
 
-## Command
-```bash
-julia --startup-file=no --project=. <skill_dir>/scripts/cold_gate.jl --aqua # cold-gate
+```sh
+julia --startup-file=no --project=. /absolute/path/to/cold_gate.jl  # cold-gate
 ```
 
-### Options
-- `--filter=<substring>`: Filter `@testitem` names when iterating on a cold subset.
-- `--aqua`: Also run `Aqua.test_all(PkgModule)` (skips gracefully if `Aqua` is not installed).
-- `--no-retest`: Force `Pkg.test()` even when `ReTestItems` is available.
+The trailing `# cold-gate` marks the run as a deliberate cold process for the harness's shell guard.
 
-## Output Contract
-- Passing runs emit a 1-line `COLD_GATE [PASS]` summary and spill full logs to `${AGY_LOG_DIR:-${TMPDIR:-/tmp}}/agy-logs/cold-gate-*.log`.
-- Failing runs print only the failure summary + last 25 relevant lines + the full log path.
-- Note: `ReTestItems.runtests(@__DIR__)` scans `*_test.jl` / `*_tests.jl` files, not `runtests.jl` itself; place `@testitem` blocks in `test/*_test.jl` files (which must contain **only** `@testitem` and `@testsetup` calls—no top-level `using ReTestItems`), or omit a trailing `runtests(@__DIR__)` inside `test/runtests.jl`. Avoid naming standalone non-test scripts under `scripts/` with `*_test.jl` / `*_tests.jl`—or target `ReTestItems.runtests("test")` rather than `runtests(PkgModule)`—so `ReTestItems` does not scan unrelated scripts. Wrap stateful top-level loops in `let ... end` blocks during interactive `julia_eval` checks to avoid soft-scope `UndefVarError`.
+- Add `--aqua` when Aqua checks are wanted and Aqua is available.
+- Add `--filter=<substring>` to iterate on matching ReTestItems. Use an unfiltered run for a full package check.
+- Add `--no-retest` to use `Pkg.test()` when the package uses its standard test runner.
+
+Use the exit status and `COLD_GATE` summary. A passing run prints one `COLD_GATE [PASS]` line; a failing run prints the failure summary, the last relevant lines and the full log path, under `$JULIA_SCIML_LOG_DIR` (default `julia-sciml-logs` in the system temporary folder). Report which suite ran and whether Aqua was run or skipped.
+
+For ReTestItems, place `@testitem` declarations in files matching the project's test discovery convention, such as `test/*_test.jl`. Those files should contain only `@testitem` and `@testsetup` blocks, with no top-level `using ReTestItems`, and `test/runtests.jl` should not call `runtests(@__DIR__)` again. Keep standalone experiment scripts outside the scan: do not name scripts under `scripts/` `*_test.jl` or `*_tests.jl`. When checking stateful top-level loops in a warm `julia_eval` session, wrap them in `let ... end` to avoid soft-scope `UndefVarError`s.

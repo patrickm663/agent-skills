@@ -1,0 +1,3 @@
+interface:
+  display_name: "Julia Cold Gate"
+  short_description: "Run fresh Julia package tests"

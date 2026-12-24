@@ -1,0 +1,3 @@
+interface:
+  display_name: "SciML Verification"
+  short_description: "Check SciML solvers and loss gradients"
