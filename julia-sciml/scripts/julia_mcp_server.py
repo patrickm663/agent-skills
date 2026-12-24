@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import contextlib
 import json
 import os
 import re
@@ -29,7 +30,11 @@ DEFAULT_JULIA_ARGS = ("--threads=2", "--startup-file=no")
 PKG_PATTERN = re.compile(r"\bPkg\.")
 TEMP_SESSION_KEY = "__temp__"
 SERVER_NAME = "julia"
-SERVER_VERSION = "0.1.0"
+SERVER_VERSION = "0.2.0"
+# Seconds between keep-alive notifications while a tool call runs (<= 0 disables).
+# Clients such as Claude Code abort calls that stay silent too long (~30 min);
+# a periodic progress/log notification keeps long Julia runs alive.
+HEARTBEAT_SECONDS = float(os.environ.get("JULIA_MCP_HEARTBEAT_SECONDS", "30"))
 DEFAULT_PROTOCOL_VERSION = "2024-11-05"
 
 
@@ -451,12 +456,54 @@ class StdioMCPServer:
     def __init__(self, manager: SessionManager) -> None:
         self.manager = manager
         self._write_lock = asyncio.Lock()
+        self._reported_token_support = False
 
     async def send(self, payload: dict[str, Any]) -> None:
         encoded = (json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8")
         async with self._write_lock:
             sys.stdout.buffer.write(encoded)
             sys.stdout.buffer.flush()
+
+    async def _heartbeat(self, label: str, progress_token: Any, started: float) -> None:
+        """Send a keep-alive notification every HEARTBEAT_SECONDS until cancelled.
+
+        Uses notifications/progress when the client supplied a progressToken
+        (progress must increase, so it counts heartbeats); otherwise falls back to
+        a notifications/message log entry, which is valid because the server
+        declares the logging capability.
+        """
+        beats = 0
+        while True:
+            await asyncio.sleep(HEARTBEAT_SECONDS)
+            beats += 1
+            elapsed = int(time.monotonic() - started)
+            text = f"{label} still running ({elapsed}s elapsed)"
+            if progress_token is not None:
+                note = {
+                    "jsonrpc": "2.0",
+                    "method": "notifications/progress",
+                    "params": {"progressToken": progress_token, "progress": beats, "message": text},
+                }
+            else:
+                note = {
+                    "jsonrpc": "2.0",
+                    "method": "notifications/message",
+                    "params": {"level": "info", "logger": SERVER_NAME, "data": text},
+                }
+            await self.send(note)
+
+    @contextlib.asynccontextmanager
+    async def _keep_alive(self, label: str, progress_token: Any):
+        if HEARTBEAT_SECONDS <= 0:
+            yield
+            return
+        task = asyncio.create_task(self._heartbeat(label, progress_token, time.monotonic()))
+        try:
+            yield
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
     async def handle_message(self, msg: dict[str, Any]) -> None:
         req_id = msg.get("id")
@@ -477,10 +524,10 @@ class StdioMCPServer:
                 )
                 result: Any = {
                     "protocolVersion": proto_ver,
-                    "capabilities": {"tools": {}},
+                    "capabilities": {"tools": {}, "logging": {}},
                     "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
                 }
-            elif method == "ping":
+            elif method in ("ping", "logging/setLevel"):
                 result = {}
             elif method == "tools/list":
                 result = {"tools": TOOLS_SPEC}
@@ -489,11 +536,26 @@ class StdioMCPServer:
                 arguments = params.get("arguments") or {}
                 if not isinstance(arguments, dict):
                     raise ValueError("'arguments' must be an object")
+                meta = params.get("_meta")
+                progress_token = meta.get("progressToken") if isinstance(meta, dict) else None
+                if not self._reported_token_support:
+                    self._reported_token_support = True
+                    print(
+                        "Julia MCP: client "
+                        + ("sends" if progress_token is not None else "does not send")
+                        + " progress tokens; heartbeat via "
+                        + ("notifications/progress" if progress_token is not None else "notifications/message")
+                        + f" every {HEARTBEAT_SECONDS:g}s",
+                        file=sys.stderr,
+                        flush=True,
+                    )
                 try:
                     if tool_name == "julia_eval":
-                        text = await call_julia_eval(self.manager, arguments)
+                        async with self._keep_alive("julia_eval", progress_token):
+                            text = await call_julia_eval(self.manager, arguments)
                     elif tool_name == "julia_restart":
-                        text = await call_julia_restart(self.manager, arguments)
+                        async with self._keep_alive("julia_restart", progress_token):
+                            text = await call_julia_restart(self.manager, arguments)
                     elif tool_name == "julia_list_sessions":
                         text = await call_julia_list_sessions(self.manager)
                     else:
