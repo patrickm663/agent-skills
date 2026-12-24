@@ -58,7 +58,7 @@ One canonical copy lives here, and `sync-skills.sh` links it into every agent th
 
 | Skill | What it does |
 | --- | --- |
-| [`arxiv-latex-paper`](skills/arxiv-latex-paper/SKILL.md) | Draft and compile neat, self-contained arXiv-style LaTeX preprints to PDF on Termux using the locally cached tectonic engine. |
+| [`arxiv-latex-paper`](skills/arxiv-latex-paper/SKILL.md) | Draft and compile neat, self-contained arXiv-style LaTeX preprints to PDF, with tectonic on Termux and pdflatex on Arch Linux. |
 | [`book-companion`](skills/book-companion/SKILL.md) | Turn any non-fiction book—history, philosophy, psychology, business, craft, science, or technical textbooks—into a paced, stateful reading companion with Socratic conversation, synthesis, reflection prompts, Leitner… |
 | [`mckinsey-pptx`](skills/mckinsey-pptx/SKILL.md) | Create formal, executive-ready PowerPoint (.pptx) decision decks following the McKinsey consulting standard (Pyramid Principle, SCQA, MECE, action titles, graph-first exhibits, strict word budgets, and rendered LaTeX… |
 

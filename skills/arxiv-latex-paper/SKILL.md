@@ -1,14 +1,14 @@
 ---
 name: arxiv-latex-paper
 description: >-
-  Draft and compile neat, self-contained arXiv-style LaTeX preprints to PDF on Termux
-  using the locally cached tectonic engine. Use whenever the user asks to write, format,
-  or compile a research paper, technical note, or preprint in LaTeX.
+  Draft and compile neat, self-contained arXiv-style LaTeX preprints to PDF, with
+  tectonic on Termux and pdflatex on Arch Linux. Use whenever the user asks to write,
+  format, or compile a research paper, technical note, or preprint in LaTeX.
 ---
 
-# arXiv LaTeX Paper Workflow (Termux + `tectonic`)
+# arXiv LaTeX Paper Workflow (`tectonic` on Termux, `pdflatex` on Arch)
 
-Produce clean, publication-grade arXiv preprints that compile with zero external `.sty` dependencies using the locally installed `tectonic` engine (`~/.cache/Tectonic/`).
+Produce clean, publication-grade arXiv preprints that compile with zero external `.sty` dependencies. On the Termux phone, use the locally cached `tectonic` engine (`~/.cache/Tectonic/`) and never install multi-GB TeX Live packages; on the Arch laptop, use the installed TeX Live `pdflatex`. The template embeds its bibliography (`thebibliography`), so no BibTeX pass is needed on either.
 
 ## Template Standards
 
@@ -48,8 +48,13 @@ Before compiling the final draft, verify these empirical and reporting invariant
    python3 ~/.agents/skills/arxiv-latex-paper/scripts/lint_tex.py --tex <paper>.tex --max-abstract-words 270
    ```
    Checks balanced `{}` braces (handling `\\{[`), matching `\begin`/`\end` environments, `\includegraphics` targets, `\ref`/`\cite` resolution, zero unescaped `\d%`, zero raw Markdown backticks (allowing LaTeX `` ``...'' ``), zero stray Markdown bold (`**...**`), zero raw UTF-8 em/en-dashes or curly quotes outside comments, zero `"Affiliation Placeholder"` / referee-reply leftovers, zero stray U.S. spellings (including expanded variants such as `aging`, `modeled`, and `-izing` forms) outside `\texttt`/bibliography, and abstract word count. Cross-check key table/text numbers against canonical source CSVs.
-2. **Compile quietly with `tectonic`:**
+2. **Compile quietly.** On Termux (`$PREFIX` contains `com.termux`), use `tectonic`, which reruns until references settle:
    ```bash
    mkdir -p logs && (cd <paper_dir> && tectonic <paper>.tex) > logs/tectonic.log 2>&1 && echo "BUILD_OK" || { echo "BUILD_FAIL"; tail -n 40 logs/tectonic.log; exit 1; }
    ```
+   On Arch, run `pdflatex` twice so cross-references and citations resolve:
+   ```bash
+   mkdir -p logs && (cd <paper_dir> && for pass in 1 2; do pdflatex -interaction=nonstopmode -halt-on-error <paper>.tex || exit 1; done) > logs/pdflatex.log 2>&1 && echo "BUILD_OK" || { echo "BUILD_FAIL"; tail -n 40 logs/pdflatex.log; exit 1; }
+   ```
+   `pdflatex` leaves `.aux`, `.log` and `.out` files beside the source; keep them out of version control.
 3. **Verify compiled PDF:** Re-run the linter with `--pdf <paper>.pdf` to check page count, file size, zero `??` unresolved references, zero raw backticks/placeholders, and clean paragraph endings via `pypdf`. Visually inspect any newly redesigned multi-panel figures (including print-legible axis labels and scale annotations) with `read_file`. Link both the `.tex` and `.pdf` in the final reply.
