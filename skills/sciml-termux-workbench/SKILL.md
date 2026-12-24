@@ -61,4 +61,5 @@ Run Julia Scientific Machine Learning workflows cleanly on Termux (`aarch64`, ~7
 ## Verification
 
 - Always execute scripts with `./scripts/julia-sciml-run.sh --project <dir> <script.jl>` and check reported wall time and exit code.
+- Pass `--wake-lock` for any run expected to take more than about 10 minutes. Android throttles Termux in the background (one 47-minute benchmark got only 8.5 minutes of CPU without it); the wrapper releases the lock on exit, including on failure. For long runs in a warm `julia_eval` session instead, call `termux-wake-lock` and `termux-wake-unlock` around the run yourself.
 - For sensitivity/UDE models, verify gradient finiteness against finite differences on a small toy horizon before running full training with `--wake-lock`.
