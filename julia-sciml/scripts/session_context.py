@@ -1,6 +1,14 @@
 #!/data/data/com.termux/files/usr/bin/env python3
-"""Claude Code SessionStart hook: inject compact Julia project context without noise.
-Portable across Arch Linux, Android Termux ($TMPDIR-aware), and Python 3.9+.
+"""SessionStart hook: inject compact Julia project context without noise.
+
+One script for every agent; pass the agent whose hook protocol to speak:
+
+    python3 session_context.py --agent claude   # Claude Code (default)
+    python3 session_context.py --agent codex    # Codex (same JSON as Claude)
+    python3 session_context.py --agent agy      # Antigravity
+
+JULIA_SCIML_AGENT may be set instead of --agent. Portable across Arch Linux,
+Android Termux and Python 3.9+.
 """
 
 import json
@@ -9,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 try:
@@ -17,12 +26,24 @@ except ImportError:
     tomllib = None
 
 
+AGENTS = ("claude", "codex", "agy")
+
+
+def get_agent(argv: list[str]) -> str:
+    agent = os.environ.get("JULIA_SCIML_AGENT", "claude")
+    for i, arg in enumerate(argv):
+        if arg == "--agent" and i + 1 < len(argv):
+            agent = argv[i + 1]
+        elif arg.startswith("--agent="):
+            agent = arg.split("=", 1)[1]
+    return agent if agent in AGENTS else "claude"
+
+
 def get_log_dir() -> Path:
-    override = os.environ.get("AGY_LOG_DIR")
+    override = os.environ.get("JULIA_SCIML_LOG_DIR") or os.environ.get("AGY_LOG_DIR")
     if override:
         return Path(override)
-    tmpdir = os.environ.get("TMPDIR") or "/tmp"
-    return Path(tmpdir) / "agy-logs"
+    return Path(tempfile.gettempdir()) / "julia-sciml-logs"
 
 
 def detect_env_label() -> str:
@@ -74,6 +95,7 @@ def julia_version() -> str:
 
 
 def main() -> None:
+    agent = get_agent(sys.argv[1:])
     try:
         payload = json.load(sys.stdin)
     except Exception:
@@ -108,9 +130,12 @@ def main() -> None:
         f"Deps ({len(deps)}): {dep_preview or 'none'}\n"
         f"[julia-sciml] Quiet Pkg helper: {quiet_pkg}"
     )
-    print(json.dumps({
-        "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": msg}
-    }))
+    if agent == "agy":
+        print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": msg}}]}))
+    else:
+        print(json.dumps({
+            "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": msg}
+        }))
 
 
 if __name__ == "__main__":
