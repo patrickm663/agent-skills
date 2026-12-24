@@ -26,6 +26,8 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_TIMEOUT = 60.0
+# Longer outputs keep the first 1500 and last 4500 characters; the full text is in the session log.
+MAX_OUTPUT_CHARS = 6000
 DEFAULT_JULIA_ARGS = ("--threads=2", "--startup-file=no")
 PKG_PATTERN = re.compile(r"\bPkg\.")
 TEMP_SESSION_KEY = "__temp__"
@@ -39,11 +41,11 @@ DEFAULT_PROTOCOL_VERSION = "2024-11-05"
 
 
 def get_log_dir() -> Path:
-    override = os.environ.get("AGY_LOG_DIR")
+    """Session logs live under JULIA_SCIML_LOG_DIR (AGY_LOG_DIR still honoured)."""
+    override = os.environ.get("JULIA_SCIML_LOG_DIR") or os.environ.get("AGY_LOG_DIR")
     if override:
         return Path(override) / "julia-mcp"
-    tmpdir = os.environ.get("TMPDIR") or tempfile.gettempdir()
-    return Path(tmpdir) / "agy-logs" / "julia-mcp"
+    return Path(tempfile.gettempdir()) / "julia-sciml-logs" / "julia-mcp"
 
 
 class JuliaSession:
@@ -248,7 +250,7 @@ class SessionManager:
     def _key(self, env_path: str | None) -> str:
         if env_path is None:
             return TEMP_SESSION_KEY
-        return str(Path(env_path).resolve())
+        return str(Path(env_path).expanduser().resolve())
 
     async def get_or_create(
         self, env_path: str | None, julia_cmd: str | None = None
@@ -283,7 +285,7 @@ class SessionManager:
                 env_dir = tempfile.mkdtemp(prefix="julia-mcp-")
                 is_test = False
             else:
-                resolved = Path(env_path).resolve()
+                resolved = Path(key)
                 env_dir = str(resolved)
                 is_test = resolved.name == "test"
 
@@ -296,7 +298,11 @@ class SessionManager:
                 julia_cmd=julia_cmd,
                 log_file=self._get_log_file(key),
             )
-            await session.start()
+            try:
+                await session.start()
+            except BaseException:
+                await session.kill()
+                raise
             self._sessions[key] = session
             return session
 
@@ -412,6 +418,13 @@ async def call_julia_eval(manager: SessionManager, args: dict[str, Any]) -> str:
     try:
         session = await manager.get_or_create(env_path, julia_cmd=julia_cmd)
         output = await session.execute(code, timeout=effective_timeout)
+        if len(output) > MAX_OUTPUT_CHARS:
+            log_name = session._log_file.name if session._log_file else "session log"
+            return (
+                f"{output[:1500]}\n"
+                f"… (output shortened, full log: {log_name})\n"
+                f"{output[-4500:]}"
+            )
         return output if output else "(no output)"
     except RuntimeError as exc:
         key = manager._key(env_path)
