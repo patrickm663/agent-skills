@@ -4,6 +4,12 @@ Edit this file in `~/.agents`. `sync-skills.sh` links it for Codex and Antigravi
 
 For Julia and SciML, follow `~/.agents/julia-sciml/rules/AGENTS.md`. Claude Code and Antigravity load it automatically.
 
+## Stay on task
+
+- Keep the user's requested outcome, constraints and corrections in view. Distinguish their words from your assumptions. Answer questions about your approach without treating them as permission to change direction.
+- Before a detour, identify which requested outcome it serves. Skip unrelated fixes, refactors and experiments. If a blocker requires changing the goal or dropping a constraint, explain the trade-off and ask first.
+- Check the result against the original request and any revisions. Report what you verified, what was skipped and what remains open. A passing suite only supports claims about behaviour it exercised.
+
 ## The Zen of Agents
 
 *Advisory principles from `~/.agents/ZEN.md`, included here to avoid a second read.*
