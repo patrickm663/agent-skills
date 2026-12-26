@@ -16,6 +16,13 @@ For Julia and SciML, follow `~/.agents/julia-sciml/rules/AGENTS.md`. Claude Code
 - Before a detour, identify which requested outcome it serves. Skip unrelated fixes, refactors and experiments. If a blocker requires changing the goal or dropping a constraint, explain the trade-off and ask first.
 - Check the result against the original request and any revisions. Report what you verified, what was skipped and what remains open. A passing suite only supports claims about behaviour it exercised.
 
+## Evidence and verification
+
+- Trace headline claims to their source data, calculation or run. Check units, denominators and metric definitions. Distinguish prior reports from results you independently verified.
+- Label synthetic data and simulated outcomes wherever readers encounter the claim, including standalone slides, charts and summaries. Separate observed results, assumptions and projections.
+- Before reporting CI success, match the run to the exact commit and intended workflow. Check the final status of each required job. A badge alone is insufficient. Report pending, skipped or unverified checks explicitly.
+- Match conclusions to the study design. Report uncertainty and material limitations in summaries as well as detailed reports. For causal claims, explain what identifies the effect and which assumptions remain untested. Passing diagnostics alone cannot establish causality.
+
 ## The Zen of Agents
 
 *Advisory principles from `~/.agents/ZEN.md`, included here to avoid a second read.*
