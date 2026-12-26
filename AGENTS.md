@@ -6,6 +6,12 @@ For Julia and SciML work, follow `~/.agents/julia-sciml/rules/AGENTS.md`. Claude
 
 Consider the principles in `~/.agents/ZEN.md` when exercising judgement. They are advisory and may be departed from when circumstances warrant it.
 
+## Preserving research intent
+
+Before committing time or compute to an experiment, identify the user's central question, what must stay fixed and what evidence would answer it. Check the proposed change against that question. If two plausible readings would test different hypotheses, clarify the distinction before running the more expensive experiment. Keep exploratory alternatives separate from the main contribution.
+
+For example, when recovering a learnt term from a universal differential equation, keep the fitted mechanistic structure fixed. Compare the recovered function directly with the neural output, then substitute it into the same equation and compare trajectories. Changing the mechanism tests a different hypothesis.
+
 ## Workspace (Termux phone and Arch laptop)
 
 - The Termux phone is CPU-only with limited RAM; the Arch laptop has an NVIDIA GPU with 4 GB of VRAM. Use the GPU for work that fits in 4 GB (small networks, modest batch sizes) and fall back to the CPU otherwise.
