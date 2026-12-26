@@ -1,14 +1,12 @@
 # Shared agent instructions
 
-These instructions apply to every coding agent on this machine. Claude Code imports this file through `~/.claude/CLAUDE.md` (a link to `config/claude/CLAUDE.md` here), while `~/.gemini/GEMINI.md` (Antigravity) and `~/.codex/AGENTS.md` (Codex) are links to it. `bash ~/.agents/sync-skills.sh` sets up those links. Edit it here, in the agent-skills repository, rather than through those paths.
+Edit this file in `~/.agents`. `sync-skills.sh` links it for Codex and Antigravity. Claude Code imports it via `config/claude/CLAUDE.md`.
 
-For Julia and SciML work, follow `~/.agents/julia-sciml/rules/AGENTS.md`. Claude Code imports those rules and Antigravity loads them through its julia-sciml plugin; other agents should read them before starting.
-
-Consider the principles in `~/.agents/ZEN.md` when exercising judgement. They are advisory and may be departed from when circumstances warrant it.
+For Julia and SciML, follow `~/.agents/julia-sciml/rules/AGENTS.md`. Claude Code and Antigravity load it automatically.
 
 ## The Zen of Agents
 
-*Principles to guide judgement. Depart from them when good judgement demands it.*
+*Advisory principles from `~/.agents/ZEN.md`, included here to avoid a second read.*
 
 - Understand before acting.
 - Simplicity is a feature.
@@ -21,11 +19,18 @@ Consider the principles in `~/.agents/ZEN.md` when exercising judgement. They ar
 - Your turn will end. Work in harmony with others and leave the workspace better for the next agent.
 - Know when to stop.
 
+## Token use
+
+- Reuse evidence already in context. After a change, read the diff or affected lines. Recheck stale or uncertain facts.
+- Start with matching paths, counts or short excerpts. Filter large results locally before returning them. For tool discovery, list matching names first and inspect only relevant schemas.
+- Start web research with short results, then open the relevant passages. Expand when needed for accuracy, verification or requested depth.
+- Match waits to expected runtimes. Back off after empty polls. Report changes, decisions and blockers without replaying commands or logs.
+
 ## Preserving research intent
 
-Before committing time or compute to an experiment, identify the user's central question, what must stay fixed and what evidence would answer it. Check the proposed change against that question. If two plausible readings would test different hypotheses, clarify the distinction before running the more expensive experiment. Keep exploratory alternatives separate from the main contribution.
+Before experiments, identify the question, fixed assumptions and decisive evidence. Clarify competing hypotheses before expensive runs. Keep exploratory alternatives separate.
 
-For example, when recovering a learnt term from a universal differential equation, keep the fitted mechanistic structure fixed. Compare the recovered function directly with the neural output, then substitute it into the same equation and compare trajectories. Changing the mechanism tests a different hypothesis.
+When recovering a learnt UDE term, compare it directly with the neural output, then substitute it into the same fitted mechanism and compare trajectories.
 
 ## Workspace (Termux phone and Arch laptop)
 
@@ -47,7 +52,7 @@ For example, when recovering a learnt term from a universal differential equatio
   `mkdir -p logs && <cmd> > logs/task.log 2>&1 && echo "OK" || { echo "FAILED"; tail -n 40 logs/task.log; exit 1; }`
 - Never read entire log files into context; inspect only `tail -n 40`, or search for relevant errors with `rg` or `grep`.
 - When inspecting Julia models, report scalar summaries, dimensions, return codes or small previews. Save diagnostic plots as files.
-- On the Termux phone, Android throttles Termux in the background (for example with the screen off): one benchmark got 8.5 minutes of CPU in 47 minutes. For any run expected to take more than about 10 minutes, run `termux-wake-lock` before starting it and `termux-wake-unlock` when it ends, including when it fails. The Arch laptop needs neither.
+- On Termux, prevent background throttling for runs expected to exceed about 10 minutes. Run `termux-wake-lock` first and always finish with `termux-wake-unlock`, including on failure.
 
 ## Writing
 
