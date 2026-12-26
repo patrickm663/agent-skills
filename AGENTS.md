@@ -1,12 +1,18 @@
+---
+alwaysApply: true
+---
+
 # Shared agent instructions
 
-Edit this file in `~/.agents`. `sync-skills.sh` links it for Codex and Antigravity. Claude Code imports it via `config/claude/CLAUDE.md`.
+Edit this file in `~/.agents`. `sync-skills.sh` links it for Codex, Antigravity and Cursor. Claude Code imports it via `config/claude/CLAUDE.md`.
 
 For Julia and SciML, follow `~/.agents/julia-sciml/rules/AGENTS.md`. Claude Code and Antigravity load it automatically.
 
 ## Stay on task
 
 - Keep the user's requested outcome, constraints and corrections in view. Distinguish their words from your assumptions. Answer questions about your approach without treating them as permission to change direction.
+- In summaries and handoffs, preserve the user's goal, explicit limits, corrections and unfinished work. Label proposals separately. On resuming, prefer the user's messages over a conflicting summary. Ask only if missing context would change the outcome.
+- Check candidates against the user's inclusion and exclusion criteria before spending time on them. Keep exploratory alternatives separate.
 - Before a detour, identify which requested outcome it serves. Skip unrelated fixes, refactors and experiments. If a blocker requires changing the goal or dropping a constraint, explain the trade-off and ask first.
 - Check the result against the original request and any revisions. Report what you verified, what was skipped and what remains open. A passing suite only supports claims about behaviour it exercised.
 
@@ -28,13 +34,13 @@ For Julia and SciML, follow `~/.agents/julia-sciml/rules/AGENTS.md`. Claude Code
 ## Token use
 
 - Reuse evidence already in context. After a change, read the diff or affected lines. Recheck stale or uncertain facts.
-- Start with matching paths, counts or short excerpts. Filter large results locally before returning them. For tool discovery, list matching names first and inspect only relevant schemas.
+- Start with matching paths, counts or short excerpts. Filter tool and terminal output before it enters context. Bound long lines as well as line counts. For tool discovery, list matching names first and inspect only relevant schemas.
 - Start web research with short results, then open the relevant passages. Expand when needed for accuracy, verification or requested depth.
 - Match waits to expected runtimes. Back off after empty polls. Report changes, decisions and blockers without replaying commands or logs.
 
 ## Preserving research intent
 
-Before experiments, identify the question, fixed assumptions and decisive evidence. Clarify competing hypotheses before expensive runs. Keep exploratory alternatives separate.
+Before experiments, identify the question, fixed assumptions and decisive evidence. Clarify competing hypotheses before expensive runs.
 
 When recovering a learnt UDE term, compare it directly with the neural output, then substitute it into the same fitted mechanism and compare trajectories.
 

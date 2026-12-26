@@ -126,7 +126,7 @@ The script makes no assumptions about what is installed. It wires up an agent on
 | Codex CLI | `${CODEX_HOME:-~/.codex}` | links its global `AGENTS.md` to the shared one and relies on Codex reading `~/.agents/skills`; `--link-codex` also links each skill into `$CODEX_HOME/skills` |
 | Antigravity (`agy`) | `~/.gemini/config` | links `~/.gemini/GEMINI.md` to the shared `AGENTS.md`, checks that `skills.json` lists `~/.agents/skills`, replaces plugin-bundled copies of these skills with links, and makes `plugins/julia-sciml` a folder of links to `julia-sciml/antigravity/` (a copied plugin is moved to `plugin-backups/`) |
 
-The same sync links the repository’s `AGENTS.md` into Claude Code’s `rules/agent-skills.md`, Codex’s `AGENTS.md` and Antigravity’s `rules/agent-skills.md` under the respective configuration directories above. Existing local instructions and unrelated guidance links stay in place. If the checkout lives elsewhere, the script also links `~/.agents/ZEN.md` to the tracked Zen. Edit the shared files once and start a new session to pick up changes. The Zen remains optional.
+The same sync links the repository’s `AGENTS.md` into Cursor’s `rules/agent-skills.mdc`, Claude Code’s `rules/agent-skills.md`, Codex’s `AGENTS.md` and Antigravity’s `rules/agent-skills.md` under the respective configuration directories above. Existing local instructions and unrelated guidance links stay in place. If the checkout lives elsewhere, the script also links `~/.agents/ZEN.md` to the tracked Zen. Edit the shared files once and start a new session to pick up changes. The Zen remains optional.
 
 To set up an agent that has not been run yet, or to limit the script to some agents, name them explicitly:
 

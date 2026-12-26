@@ -124,10 +124,13 @@ link_guidance() {
   fi
 }
 
-if wants claude || wants codex || wants agy; then
+if wants claude || wants codex || wants agy || wants cursor; then
   link_guidance "$REPO/ZEN.md" "$HOME/.agents/ZEN.md"
   if wants claude; then
     link_guidance "$REPO/AGENTS.md" "$CLAUDE_DIR/rules/agent-skills.md"
+  fi
+  if wants cursor; then
+    link_guidance "$REPO/AGENTS.md" "$CURSOR_DIR/rules/agent-skills.mdc"
   fi
   if wants codex; then
     link_guidance "$REPO/AGENTS.md" "$CODEX_DIR/AGENTS.md"

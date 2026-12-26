@@ -64,11 +64,12 @@ echo "== 3. all agents installed, repo cloned outside ~/.agents"
 H="$WORK/h3"; copy_repo "$H/src/agent-skills"
 mkdir -p "$H/.claude" "$H/.cursor" "$H/.codex" "$H/.gemini/config" "$H/.agents/.system"
 check "script succeeds" sync "$H" "$H/src/agent-skills"
-for dest in .claude/rules/agent-skills.md .codex/AGENTS.md .gemini/config/rules/agent-skills.md; do
+for dest in .cursor/rules/agent-skills.mdc .claude/rules/agent-skills.md .codex/AGENTS.md .gemini/config/rules/agent-skills.md; do
   check "$dest shares global instructions" test "$H/$dest" -ef "$H/src/agent-skills/AGENTS.md"
 done
 check "Zen resolves outside the default checkout" test "$H/.agents/ZEN.md" -ef "$H/src/agent-skills/ZEN.md"
 check "Claude Code gets all skills" [ "$(linked_skills "$H/.claude/skills")" -eq "$EXPECTED" ]
+check "Cursor rule is always enabled" grep -qx 'alwaysApply: true' "$H/.cursor/rules/agent-skills.mdc"
 check "Cursor skills folder is a link to the repo" test -L "$H/.cursor/skills"
 check "~/.agents/skills links to the repo (Codex, agy)" test -L "$H/.agents/skills"
 check "existing ~/.agents content untouched" test -d "$H/.agents/.system"
