@@ -16,6 +16,7 @@ The trailing `# cold-gate` marks the run as a deliberate cold process for the ha
 - Add `--aqua` when Aqua checks are wanted and Aqua is available.
 - Add `--filter=<substring>` to iterate on matching ReTestItems. Use an unfiltered run for a full package check.
 - Add `--no-retest` to use `Pkg.test()` when the package uses its standard test runner.
+- When `--aqua` fails `Compat bounds` on stdlibs, note that `Aqua.jl` checks `[compat]` entries for standard libraries listed in `[deps]` and `[extras]` (not only registered packages); add matching lower bounds (e.g., `"1.10"` alongside `julia = "1.10"`).
 
 Use the exit status and `COLD_GATE` summary. A passing run prints one `COLD_GATE [PASS]` line; a failing run prints the failure summary, the last relevant lines and the full log path, under `$JULIA_SCIML_LOG_DIR` (default `julia-sciml-logs` in the system temporary folder). Report which suite ran and whether Aqua was run or skipped.
 
