@@ -57,6 +57,8 @@ Run Julia Scientific Machine Learning workflows cleanly on Termux (`aarch64`, ~7
 - **Holdout `tspan` anchoring:** Always start `tspan` at the timestamp of the initial state `u0` (e.g., `(0.0, Float64(saveat[end]))`), never `(saveat[1], saveat[end])`, or forecast rollouts will silently re-anchor `u0` to the start of the holdout window.
 - **Synthetic-twin `reg_nn` calibration:** Always calibrate neural weight-decay penalties (`reg_nn`) on a noisy synthetic twin before fitting real data; excessive $\ell_2$ regularisation collapses UDE residuals to zero (constant baseline behaviour).
 - **Termux temp paths & GitHub inspection:** Termux does not provide `/tmp`; always use `$TMPDIR`. To inspect remote GitHub repository trees without hitting REST API rate limits, use `git clone -q --depth=1 --filter=blob:none --no-checkout <url> "$TMPDIR/<repo>"` followed by `git ls-tree`.
+- **`Optim.jl` v2.3+ gradients without `NLSolversBase`:** `Optim.only_fg!` is not exported in `Optim` v2.3; pass `(loss, g!, x0, Optim.LBFGS(), opts)` directly with `DifferentiationInterface.gradient!(loss, G, backend, x)` inside `g!(G, x)`.
+- **`Literate.jl` + `Documenter.jl` v1.20 local builds:** `#src` lines are stripped *before* `execute=true` runs, so do not mark SVG/asset `write(...)` calls with `#src` (end the block with `nothing` instead). Declare every package imported directly by `docs/src/*.jl` in `docs/Project.toml`, and pass `remotes = nothing` to `makedocs(...)` when building outside a git repository with a remote.
 
 ## Verification
 
