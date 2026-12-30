@@ -54,6 +54,7 @@ When recovering a learnt UDE term, compare it directly with the neural output, t
 ## Workspace (Termux phone and Arch laptop)
 
 - The Termux phone is CPU-only with limited RAM; the Arch laptop has an NVIDIA GPU with 4 GB of VRAM. Use the GPU for work that fits in 4 GB (small networks, modest batch sizes) and fall back to the CPU otherwise.
+- On Termux, never install or use `proot` (or `proot-distro`) as a workaround for missing `/etc/resolv.conf`, `/etc/ssl/certs`, or Linux paths; prefer native Termux packages (`pkg`) or building from source with Termux toolchains (such as Termux `golang`, which patches DNS and TLS lookup to `$PREFIX/etc`).
 - Save the final image from any chat image generation or edit to `~/chat-images/` by default, including one-off previews. Create the folder if needed.
 - Copy the generated file to the folder with a descriptive, unique filename. Include the saved file's absolute path in the final response so it can be opened directly. Follow a different destination if the user specifies one.
 - For the image workshop, use `~/chat-images/WORKSHOP.md` for the workflow, `~/chat-images/draft.md` for the working prompt, and `~/chat-images/prompts/` for saved prompts.
