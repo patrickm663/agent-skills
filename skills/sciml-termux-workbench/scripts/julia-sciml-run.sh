@@ -89,14 +89,33 @@ if [[ -z "$EVAL_EXPR" && $# -lt 1 ]]; then
   exit 2
 fi
 
+WAKE_LOCK_DIR="${TMPDIR:-/data/data/com.termux/files/usr/tmp}/termux-wake-lock.pids"
+
 cleanup() {
   if [[ "$WAKE_LOCK" -eq 1 ]] && command -v termux-wake-unlock >/dev/null 2>&1; then
-    termux-wake-unlock >/dev/null 2>&1 || true
+    rm -f "$WAKE_LOCK_DIR/$$" 2>/dev/null || true
+    local live=0 f pid
+    if [[ -d "$WAKE_LOCK_DIR" ]]; then
+      for f in "$WAKE_LOCK_DIR"/*; do
+        [[ -e "$f" ]] || continue
+        pid="${f##*/}"
+        if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+          live=$((live + 1))
+        else
+          rm -f "$f" 2>/dev/null || true
+        fi
+      done
+    fi
+    if [[ "$live" -eq 0 ]]; then
+      termux-wake-unlock >/dev/null 2>&1 || true
+    fi
   fi
 }
 trap cleanup EXIT
 
 if [[ "$WAKE_LOCK" -eq 1 ]] && command -v termux-wake-lock >/dev/null 2>&1; then
+  mkdir -p "$WAKE_LOCK_DIR" 2>/dev/null || true
+  : > "$WAKE_LOCK_DIR/$$" 2>/dev/null || true
   termux-wake-lock >/dev/null 2>&1 || true
 fi
 
