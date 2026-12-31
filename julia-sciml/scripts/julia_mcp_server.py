@@ -48,6 +48,53 @@ def get_log_dir() -> Path:
     return Path(tempfile.gettempdir()) / "julia-sciml-logs" / "julia-mcp"
 
 
+_WAKE_LOCK_COUNT = 0
+
+
+def _run_termux_cmd(cmd_name: str) -> None:
+    path = shutil.which(cmd_name)
+    if not path:
+        return
+    try:
+        subprocess.run(
+            [path],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+            timeout=5,
+        )
+    except Exception:
+        pass
+
+
+def _release_termux_wake_lock_if_held() -> None:
+    global _WAKE_LOCK_COUNT
+    if _WAKE_LOCK_COUNT > 0:
+        _WAKE_LOCK_COUNT = 0
+        _run_termux_cmd("termux-wake-unlock")
+
+
+atexit.register(_release_termux_wake_lock_if_held)
+
+
+@contextlib.contextmanager
+def _termux_wake_lock():
+    """Ref-counted Termux wake-lock around julia_eval calls (no-op off Termux)."""
+    global _WAKE_LOCK_COUNT
+    if not (shutil.which("termux-wake-lock") and shutil.which("termux-wake-unlock")):
+        yield
+        return
+    if _WAKE_LOCK_COUNT == 0:
+        _run_termux_cmd("termux-wake-lock")
+    _WAKE_LOCK_COUNT += 1
+    try:
+        yield
+    finally:
+        _WAKE_LOCK_COUNT -= 1
+        if _WAKE_LOCK_COUNT == 0:
+            _run_termux_cmd("termux-wake-unlock")
+
+
 class JuliaSession:
     def __init__(
         self,
@@ -564,8 +611,9 @@ class StdioMCPServer:
                     )
                 try:
                     if tool_name == "julia_eval":
-                        async with self._keep_alive("julia_eval", progress_token):
-                            text = await call_julia_eval(self.manager, arguments)
+                        with _termux_wake_lock():
+                            async with self._keep_alive("julia_eval", progress_token):
+                                text = await call_julia_eval(self.manager, arguments)
                     elif tool_name == "julia_restart":
                         async with self._keep_alive("julia_restart", progress_token):
                             text = await call_julia_restart(self.manager, arguments)
