@@ -51,6 +51,20 @@ def get_log_dir() -> Path:
 _WAKE_LOCK_COUNT = 0
 
 
+def _wake_lock_dir() -> Path:
+    return Path(os.environ.get("TMPDIR") or tempfile.gettempdir()) / "termux-wake-lock.pids"
+
+
+def _pid_is_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except (ProcessLookupError, ValueError, OSError):
+        return False
+
+
 def _run_termux_cmd(cmd_name: str) -> None:
     path = shutil.which(cmd_name)
     if not path:
@@ -67,11 +81,43 @@ def _run_termux_cmd(cmd_name: str) -> None:
         pass
 
 
+def _acquire_shared_wake_lock() -> None:
+    lock_dir = _wake_lock_dir()
+    try:
+        lock_dir.mkdir(parents=True, exist_ok=True)
+        (lock_dir / str(os.getpid())).write_text("")
+    except OSError:
+        pass
+    _run_termux_cmd("termux-wake-lock")
+
+
+def _release_shared_wake_lock() -> None:
+    lock_dir = _wake_lock_dir()
+    live = 0
+    try:
+        (lock_dir / str(os.getpid())).unlink(missing_ok=True)
+        if lock_dir.is_dir():
+            for entry in list(lock_dir.iterdir()):
+                try:
+                    pid = int(entry.name)
+                except ValueError:
+                    entry.unlink(missing_ok=True)
+                    continue
+                if _pid_is_alive(pid):
+                    live += 1
+                else:
+                    entry.unlink(missing_ok=True)
+    except OSError:
+        pass
+    if live == 0:
+        _run_termux_cmd("termux-wake-unlock")
+
+
 def _release_termux_wake_lock_if_held() -> None:
     global _WAKE_LOCK_COUNT
     if _WAKE_LOCK_COUNT > 0:
         _WAKE_LOCK_COUNT = 0
-        _run_termux_cmd("termux-wake-unlock")
+        _release_shared_wake_lock()
 
 
 atexit.register(_release_termux_wake_lock_if_held)
@@ -79,20 +125,20 @@ atexit.register(_release_termux_wake_lock_if_held)
 
 @contextlib.contextmanager
 def _termux_wake_lock():
-    """Ref-counted Termux wake-lock around julia_eval calls (no-op off Termux)."""
+    """Ref-counted Termux wake-lock around julia_eval calls (cross-process PID dir)."""
     global _WAKE_LOCK_COUNT
     if not (shutil.which("termux-wake-lock") and shutil.which("termux-wake-unlock")):
         yield
         return
     if _WAKE_LOCK_COUNT == 0:
-        _run_termux_cmd("termux-wake-lock")
+        _acquire_shared_wake_lock()
     _WAKE_LOCK_COUNT += 1
     try:
         yield
     finally:
         _WAKE_LOCK_COUNT -= 1
         if _WAKE_LOCK_COUNT == 0:
-            _run_termux_cmd("termux-wake-unlock")
+            _release_shared_wake_lock()
 
 
 class JuliaSession:
