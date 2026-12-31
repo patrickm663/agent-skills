@@ -31,6 +31,17 @@
 | `> 100` (UDEs / NNs) | Pure Julia + `Lux` + `ComponentArrays` | `Zygote` (`AutoZygote()`) + `InterpolatingAdjoint(autojacvec=ReverseDiffVJP(true))` or `GaussAdjoint` |
 | High-perf / mutation | Tight loops, in-place kernels | `Enzyme` (`AutoEnzyme()`), verify Termux `aarch64` compatibility on a small test first |
 
+### Bayesian (`Turing` / `AdvancedHMC` / `AdvancedVI`) & `Lux` BNN AD Matrix
+
+| Backend | `AdvHMC` / `Turing` NUTS | `AdvancedVI` / `Turing.vi` | `Lux` Architectures Verified | Notes |
+| :--- | :---: | :---: | :--- | :--- |
+| `ForwardDiff` | Small `D` (`≲ 100`) | Small `D` (`≲ 100`) | MLP, CNN, LSTM | Ground-truth grad check; skip iterative NUTS/VI when raw grad `> 10 ms/grad` |
+| `ReverseDiff (compiled)` | Fastest (static flow) | Unsupported (`ArgumentError`) | MLP, CNN, LSTM | Compiled tapes freeze `Ref(aux)` in `AdvancedVI` v0.7 |
+| `ReverseDiff (tape)` | Supported | Supported | MLP, CNN, LSTM | Reliable fallback for VI and NUTS |
+| `Mooncake` | MLP, LSTM | MLP, LSTM | MLP, LSTM (not CNN) | `Mooncake@0.5.82` fails on `Lux.Conv` (`No rrule!!` for `NNlib.conv` `foreigncall`) |
+| `Zygote` | Fast on CNN/LSTM/MLP | Unsupported (`Mutating arrays`) | MLP, CNN, LSTM | Strong NUTS option; cannot run `AdvancedVI` v0.7 |
+| `PatchedAutoTracker` | Supported | Fast on CNN/MLP | MLP, CNN, LSTM | Via `patrickm663/TrackerTuringPatch`; matches/beats `ReverseDiff (tape)` on BNN VI |
+
 ## Mobile RAM & Precompilation Troubleshooting
 
 - **OOM kill (exit 137) during `Pkg.precompile()`**:

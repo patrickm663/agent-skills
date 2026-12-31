@@ -69,6 +69,8 @@ Run Julia Scientific Machine Learning workflows cleanly on Termux (`aarch64`, ~7
   - For `Float64` `Lux.LSTMCell` BNNs, pass explicit `Float64` initialisers (`init_state=zeros64_init, init_memory=zeros64_init`) instead of the default `zeros32`.
   - When running `Turing.vi` on `tanh` BNNs, pass `scale=Diagonal(fill(0.2, dim))` so initial samples do not saturate activations (default unit scale can stall accuracy near chance).
   - When using the local `~/.julia/dev/LuxLib` Android patch in a package repo, still declare `LuxLib = "1.16.0"` under `[compat]` so `Aqua.test_deps_compat` passes.
+  - `Mooncake@0.5.82` works on `Lux.Dense` MLPs and `Lux.Recurrence(LSTMCell)` but fails on `Lux.Conv` (`No rrule!! available for foreigncall` in `NNlib.conv`); see [references/sciml-solver-matrix.md](./references/sciml-solver-matrix.md) for the full `Turing`/`Lux` AD backend matrix.
+- **Cost-gating & checkpointing long mobile benchmarks:** Measure raw gradient latency first and apply the same latency gate (e.g. skip `ForwardDiff` when `> 10 ms/grad`) consistently across **all** iterative workflows (both NUTS *and* VI, not just NUTS), while keeping `ForwardDiff` in 1-eval gradient verification and short raw `Chairmarks` timings. Flush CSV/Markdown outputs after each completed regime or architecture rather than only at script exit so a mid-run cancellation or crash never discards finished results.
 
 ## Verification
 
