@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -82,6 +83,47 @@ def read_direct_deps(project_toml: Path) -> list[str]:
     return sorted(deps)
 
 
+def shared_daemon_summary() -> str | None:
+    """Return a short status summary if a shared Julia MCP daemon is listening."""
+    raw_dir = os.environ.get("JULIA_MCP_DAEMON_DIR", "").strip()
+    daemon_dir = Path(raw_dir).expanduser() if raw_dir else (Path.home() / ".cache" / "julia-mcp")
+    if not daemon_dir.is_dir():
+        return None
+    socks = sorted(daemon_dir.glob("d-*.sock"))
+    if not socks:
+        return None
+    alive = 0
+    sessions: list[dict] = []
+    for sock_path in socks:
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(0.3)
+                client.connect(str(sock_path))
+                client.sendall(b'{"action":"list"}\n')
+                with client.makefile("r", encoding="utf-8", errors="replace") as fh:
+                    raw = fh.readline()
+            if not raw:
+                continue
+            resp = json.loads(raw)
+            if resp.get("ok"):
+                alive += 1
+                items = resp.get("sessions")
+                if isinstance(items, list):
+                    sessions.extend(items)
+        except (OSError, ValueError, json.JSONDecodeError):
+            continue
+    if alive == 0:
+        return None
+    if not sessions:
+        return "running (0 warm sessions)"
+    total_rss = sum(float(s.get("rss_mib") or 0.0) for s in sessions)
+    names = [Path(str(s.get("env_path", ""))).name or "temp" for s in sessions[:3]]
+    suffix = f" (+{len(sessions) - 3} more)" if len(sessions) > 3 else ""
+    noun = "session" if len(sessions) == 1 else "sessions"
+    rss_txt = f"{total_rss:.0f} MiB: " if total_rss > 0 else ""
+    return f"{len(sessions)} warm {noun} ({rss_txt}{', '.join(names)}{suffix})"
+
+
 def julia_version() -> str:
     if not shutil.which("julia"):
         return "not found on PATH"
@@ -130,6 +172,9 @@ def main() -> None:
         f"Deps ({len(deps)}): {dep_preview or 'none'}\n"
         f"[julia-sciml] Quiet Pkg helper: {quiet_pkg}"
     )
+    daemon_info = shared_daemon_summary()
+    if daemon_info:
+        msg += f"\n[julia-sciml] Shared daemon: {daemon_info}"
     if agent == "agy":
         print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": msg}}]}))
     else:

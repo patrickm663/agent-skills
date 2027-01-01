@@ -143,6 +143,9 @@ def resolve_runtime_config(
     raw_trim = src.get("JULIA_MCP_IDLE_TRIM_TTL", "").strip()
     idle_trim_ttl = float(raw_trim) if raw_trim else (120.0 if termux else 0.0)
 
+    raw_trim_rss = src.get("JULIA_MCP_TRIM_RSS_MIB", "").strip()
+    trim_rss_mib = float(raw_trim_rss) if raw_trim_rss else (900.0 if termux else 0.0)
+
     raw_grace = src.get("JULIA_MCP_SIGINT_GRACE", "").strip()
     sigint_grace = float(raw_grace) if raw_grace else 3.0
 
@@ -193,6 +196,7 @@ def resolve_runtime_config(
         "max_sessions": max_sessions,
         "idle_ttl": idle_ttl,
         "idle_trim_ttl": idle_trim_ttl,
+        "trim_rss_mib": trim_rss_mib,
         "sigint_grace": sigint_grace,
         "heap_size_hint": heap_size_hint,
         "opt_level": opt_level,
@@ -332,6 +336,7 @@ class JuliaSession:
         log_file: TextIOWrapper | None = None,
         opt_level: str | None = None,
         heap_size_hint: str | None = None,
+        trim_rss_mib: float = 0.0,
         sigint_grace: float = 3.0,
         big_cores: bool | None = None,
         is_termux: bool | None = None,
@@ -344,6 +349,7 @@ class JuliaSession:
         self.julia_cmd = julia_cmd
         self.opt_level = opt_level
         self.heap_size_hint = heap_size_hint
+        self.trim_rss_mib = trim_rss_mib
         self.sigint_grace = sigint_grace
         self.is_termux = _is_termux() if is_termux is None else is_termux
         self.big_cores = self.is_termux if big_cores is None else big_cores
@@ -504,6 +510,28 @@ class JuliaSession:
             if self._log_file and output:
                 self._log_file.write(f"{output}\n\n")
                 self._log_file.flush()
+            if self.trim_rss_mib > 0 and self.is_alive():
+                rss_before = self.rss_mib()
+                if rss_before is not None and rss_before >= self.trim_rss_mib:
+                    trim_code = (
+                        "GC.gc(true); "
+                        "try; ccall(:malloc_trim, Cint, (Csize_t,), 0); catch; end; "
+                        "nothing"
+                    )
+                    try:
+                        await self._execute_raw(trim_code, timeout=30.0, soft_interrupt=True)
+                        self._trimmed_since_use = True
+                        rss_after = self.rss_mib()
+                        if rss_after is not None:
+                            print(
+                                f"Julia MCP: high-watermark trim {self.env_dir} "
+                                f"(RSS {rss_before:.1f} -> {rss_after:.1f} MiB, "
+                                f"threshold={self.trim_rss_mib:.0f} MiB)",
+                                file=sys.stderr,
+                                flush=True,
+                            )
+                    except RuntimeError:
+                        pass
             return output
 
     async def _execute_raw(
@@ -631,6 +659,7 @@ class SessionManager:
         max_sessions: int | None = None,
         idle_ttl: float | None = None,
         idle_trim_ttl: float | None = None,
+        trim_rss_mib: float | None = None,
         default_timeout: Any = _UNSET,
         sigint_grace: float | None = None,
         heap_size_hint: Any = _UNSET,
@@ -647,6 +676,9 @@ class SessionManager:
         self.idle_ttl: float = cfg["idle_ttl"] if idle_ttl is None else idle_ttl
         self.idle_trim_ttl: float = (
             cfg["idle_trim_ttl"] if idle_trim_ttl is None else idle_trim_ttl
+        )
+        self.trim_rss_mib: float = (
+            cfg["trim_rss_mib"] if trim_rss_mib is None else trim_rss_mib
         )
         self.default_timeout: float | None = (
             cfg["default_timeout"] if default_timeout is _UNSET else default_timeout
@@ -811,6 +843,7 @@ class SessionManager:
                 log_file=self._get_log_file(key),
                 opt_level=self.opt_level,
                 heap_size_hint=self.heap_size_hint,
+                trim_rss_mib=self.trim_rss_mib,
                 sigint_grace=self.sigint_grace,
                 big_cores=self.big_cores,
                 is_termux=self.is_termux,
@@ -1038,6 +1071,7 @@ class SharedDaemonClient:
         self.julia_args = julia_args
         self.env_overrides = dict(env_overrides) if env_overrides else {}
         self.code_hash = _code_hash()
+        self._daemon_proc: subprocess.Popen[Any] | None = None
         (
             self.sock_path,
             self.start_lock_path,
@@ -1086,8 +1120,16 @@ class SharedDaemonClient:
         deadline = time.monotonic() + 5.0
         while time.monotonic() < deadline:
             if await self.ping() is None:
+                if self._daemon_proc is not None:
+                    with contextlib.suppress(Exception):
+                        self._daemon_proc.wait(timeout=5.0)
+                    self._daemon_proc = None
                 return ok
             await asyncio.sleep(0.1)
+        if self._daemon_proc is not None:
+            with contextlib.suppress(Exception):
+                self._daemon_proc.wait(timeout=2.0)
+            self._daemon_proc = None
         return ok
 
     async def ensure_started(self) -> dict[str, Any]:
@@ -1128,6 +1170,7 @@ class SharedDaemonClient:
                     stdout=log_fh,
                     stderr=log_fh,
                 )
+            self._daemon_proc = proc
 
             deadline = time.monotonic() + 10.0
             while time.monotonic() < deadline:
