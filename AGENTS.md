@@ -22,6 +22,7 @@ For Julia and SciML, follow `~/.agents/julia-sciml/rules/AGENTS.md`. Claude Code
 - Label synthetic data and simulated outcomes wherever readers encounter the claim, including standalone slides, charts and summaries. Separate observed results, assumptions and projections.
 - Before reporting CI success, match the run to the exact commit and intended workflow. Check the final status of each required job. A badge alone is insufficient. Report pending, skipped or unverified checks explicitly.
 - Match conclusions to the study design. Report uncertainty and material limitations in summaries as well as detailed reports. For causal claims, explain what identifies the effect and which assumptions remain untested. Passing diagnostics alone cannot establish causality.
+- Never let credentialed, network or optional integration tests silently skip and report green; surface skipped checks explicitly and include negative-path assertions (such as rejected credentials) when verifying authentication.
 
 ## The Zen of Agents
 
@@ -55,6 +56,8 @@ When recovering a learnt UDE term, compare it directly with the neural output, t
 
 - The Termux phone is CPU-only with limited RAM; the Arch laptop has an NVIDIA GPU with 4 GB of VRAM. Use the GPU for work that fits in 4 GB (small networks, modest batch sizes) and fall back to the CPU otherwise.
 - On Termux, never install or use `proot` (or `proot-distro`) as a workaround for missing `/etc/resolv.conf`, `/etc/ssl/certs`, or Linux paths; prefer native Termux packages (`pkg`) or building from source with Termux toolchains (such as Termux `golang`, which patches DNS and TLS lookup to `$PREFIX/etc`).
+- Do not install or use the GitHub CLI (`gh`); keep repository operations to plain `git` over SSH (and inspect remote repositories via shallow/blobless `git` clones or web fetch).
+- On Termux, native Cursor CLI runs with `AGENT_CLI_CREDENTIAL_STORE=file` and shares `~/.agents` via `sync-skills.sh`.
 - Save the final image from any chat image generation or edit to `~/chat-images/` by default, including one-off previews. Create the folder if needed.
 - Copy the generated file to the folder with a descriptive, unique filename. Include the saved file's absolute path in the final response so it can be opened directly. Follow a different destination if the user specifies one.
 - For the image workshop, use `~/chat-images/WORKSHOP.md` for the workflow, `~/chat-images/draft.md` for the working prompt, and `~/chat-images/prompts/` for saved prompts.
