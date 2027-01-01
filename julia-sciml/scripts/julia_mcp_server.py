@@ -446,7 +446,7 @@ class JuliaSession:
         child_env.setdefault("TERM", "dumb")
         if self.is_termux:
             child_env.setdefault("OPENBLAS_NUM_THREADS", "1")
-            child_env.setdefault("JULIA_IMAGE_THREADS", "1")
+            child_env.setdefault("JULIA_IMAGE_THREADS", "2")
             child_env.setdefault("MALLOC_ARENA_MAX", "2")
 
         if self.big_cores and shutil.which("taskset"):
