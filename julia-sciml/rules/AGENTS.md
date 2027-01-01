@@ -5,6 +5,7 @@
 - Reserve the shell tool (Bash in Claude Code, `run_command` in Antigravity) with `julia` strictly for **cold pre-finish verification** (`# cold-gate`) or `~/.agents/julia-sciml/scripts/quiet_pkg.jl`.
 - On struct layout changes (`invalid redefinition of constant`), call `julia_restart` instead of fighting stale `Revise` state.
 - On Termux, always hold `termux-wake-lock` around any `julia_eval` call and release `termux-wake-unlock` afterwards (including on failure or timeout); Android throttles background JIT compilation even on short runs. The bundled `julia_mcp_server.py` acquires and releases this automatically when `termux-wake-lock` is on `PATH`; if using an external MCP server, invoke `termux-wake-lock` / `termux-wake-unlock` explicitly. For runs exceeding ~10 minutes, also redirect verbose output to a log file (the MCP server sends keep-alive heartbeats, so the call itself does not time out).
+- On Termux, `julia_mcp_server.py` runs a shared per-config warm daemon across conversations and subagents (`JULIA_MCP_SHARED_DAEMON=1`, global 2-session LRU cap, 120 s idle `GC.gc(true)` + `malloc_trim(0)`, and `JULIA_MCP_TRIM_RSS_MIB=900` high-watermark auto-trim). Keep `env_path` consistent to reuse warm workers, and use `--daemon-status` / `--daemon-stop` to inspect or stop it. Arch Linux defaults remain neutral.
 - Structure tests as isolated `@testitem` blocks (`ReTestItems.jl`) so individual tests can run without global state leakage.
 
 ## Output & Context Hygiene
