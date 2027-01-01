@@ -23,7 +23,7 @@ Run Julia Scientific Machine Learning workflows cleanly on Termux (`aarch64`, ~7
    - SINDy / Equation Discovery: `DataDrivenDiffEq`
    - Automatic Differentiation: `ForwardDiff`, `Zygote`, `Enzyme` (see [references/sciml-solver-matrix.md](./references/sciml-solver-matrix.md))
 2. **Use per-project environments** (`--project=.`) rather than bloating `~/.julia/environments/v1.13`.
-3. **Run via [scripts/julia-sciml-run.sh](./scripts/julia-sciml-run.sh)** so `JULIA_NUM_PRECOMPILE_TASKS=1`, `JULIA_NUM_THREADS=2`, `OPENBLAS_NUM_THREADS=1`, `JULIA_IMAGE_THREADS=1`, and `--heap-size-hint=1500M` are enforced automatically (matching `~/.local/bin/julia`).
+3. **Run via [scripts/julia-sciml-run.sh](./scripts/julia-sciml-run.sh)** so `JULIA_NUM_PRECOMPILE_TASKS=1`, `JULIA_NUM_THREADS=2`, `OPENBLAS_NUM_THREADS=1`, `JULIA_IMAGE_THREADS=1`, `MALLOC_ARENA_MAX=2`, `--gcthreads=2,0`, and `--heap-size-hint=1500M` are enforced automatically (matching `~/.local/bin/julia`). Warm MCP sessions shrink idle RSS via `GC.gc(true)` + glibc `malloc_trim(0)` and use a tighter `1200M` heap hint.
 4. **Android `LuxLib` (`uv_cpu_info` EACCES) workaround**:
    - Upstream `LuxLib/src/traits.jl` calls `Sys.cpu_info()` at module load time, which throws `IOError: uv_cpu_info: permission denied (EACCES)` under Android SELinux.
    - Use `python3 ~/research/JuliaTermux/apply_luxlib.py <cached-luxlib-dir> --versioned` to create standalone patched copies at `~/.julia/dev/LuxLib-<version>` (with `Sys.cpu_info()` wrapped in `try ... catch; "unknown"; end` and the upstream monorepo `[sources]` block removed), alongside the legacy `~/.julia/dev/LuxLib` path.
@@ -34,7 +34,7 @@ Run Julia Scientific Machine Learning workflows cleanly on Termux (`aarch64`, ~7
 5. **Avoid surprise 20+ min precompiles**:
    - Before running online `Pkg.add`, check `~/.julia/compiled/v1.13/` and existing sibling `Manifest.toml` files under `~/research/`. Prefer copying a compatible `Manifest.toml` or using `Pkg.offline(true)` when bootstrapping a new project.
    - Prefer pure-Julia CSV parsing + `python3`/`matplotlib` headless PNGs (`matplotlib.use("Agg")`) over adding `CSV`, `DataFrames`, or `CairoMakie` unless explicitly needed. For CAS/actuarial datasets, see [references/actuarial-datasets.md](./references/actuarial-datasets.md).
-   - To speed up repeated cold-gate and MCP cold starts on Julia 1.13, prefer a small `PrecompileTools.jl` `@compile_workload` in project packages (producing native package images) over `PackageCompiler.jl`, which is slow and fragile under Termux glibc.
+   - To speed up repeated cold-gate and MCP cold starts on Julia 1.13, prefer a small `PrecompileTools.jl` `@compile_workload` in project packages (producing native package images) over `PackageCompiler.jl`, which is slow and fragile under Termux glibc. Periodically run `Pkg.gc()` and check depot size (`python3 -B ~/research/JuliaTermux/scripts/doctor.py --check-depot`) to keep flash usage lean.
 
 ## Standard Workflow
 
