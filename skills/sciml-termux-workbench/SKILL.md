@@ -35,6 +35,11 @@ Run Julia Scientific Machine Learning workflows cleanly on Termux (`aarch64`, ~7
    - Before running online `Pkg.add`, check `~/.julia/compiled/v1.13/` and existing sibling `Manifest.toml` files under `~/research/`. Prefer copying a compatible `Manifest.toml` or using `Pkg.offline(true)` when bootstrapping a new project.
    - Prefer pure-Julia CSV parsing + `python3`/`matplotlib` headless PNGs (`matplotlib.use("Agg")`) over adding `CSV`, `DataFrames`, or `CairoMakie` unless explicitly needed. For CAS/actuarial datasets, see [references/actuarial-datasets.md](./references/actuarial-datasets.md).
    - To speed up repeated cold-gate and MCP cold starts on Julia 1.13, prefer a small `PrecompileTools.jl` `@compile_workload` in project packages (producing native package images) over `PackageCompiler.jl`, which is slow and fragile under Termux glibc. Periodically run `julia --compile=min --startup-file=no ~/.agents/julia-sciml/scripts/quiet_pkg.jl gc` and check depot size (`python3 -B ~/research/JuliaTermux/scripts/doctor.py --check-depot`) to keep flash usage lean.
+6. **Two-repo boundary & `JuliaTermux` helpers (`~/research/JuliaTermux`):**
+   - `~/research/JuliaTermux` holds Termux host defaults, canonical diffs (`patches/agent-skills/01..05`), and verification scripts; keep `~/.agents` patches gated behind env vars or Termux checks so Arch Linux stays neutral.
+   - Scaffold new projects offline-first via `python3 -B ~/research/JuliaTermux/scripts/new_project.py <dir> --deps <...>` (`PrecompileTools` + `ReTestItems` + local manifest reuse) instead of running slow online `Pkg.add`.
+   - Run `python3 -B ~/research/JuliaTermux/scripts/doctor.py --probe-julia --check-depot` to verify launcher defaults, patches, `LuxLib`, RAM, depot breakdown, and reusable local manifests.
+   - For non-`LuxLib` `Sys.cpu_info()` `EACCES` errors, zero-TTFX numeric CSV loading (`FastCSV.jl`), or `aarch64-linux-gnu` C/C++ compilation (`zig-glibc-cc`/`c++`), see [references/termux-zig-and-shims.md](./references/termux-zig-and-shims.md).
 
 ## Standard Workflow
 
