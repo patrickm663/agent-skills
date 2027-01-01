@@ -39,7 +39,7 @@ Run Julia Scientific Machine Learning workflows cleanly on Termux (`aarch64`, ~7
    - `~/research/JuliaTermux` holds Termux host defaults, canonical diffs (`patches/agent-skills/01..05`), and verification scripts; keep `~/.agents` patches gated behind env vars or Termux checks so Arch Linux stays neutral.
    - Scaffold new projects offline-first via `python3 -B ~/research/JuliaTermux/scripts/new_project.py <dir> --deps <...>` (`PrecompileTools` + `ReTestItems` + local manifest reuse) instead of running slow online `Pkg.add`.
    - Run `python3 -B ~/research/JuliaTermux/scripts/doctor.py --probe-julia --check-depot` to verify launcher defaults, patches, `LuxLib`, RAM, depot breakdown, and reusable local manifests.
-   - For non-`LuxLib` `Sys.cpu_info()` `EACCES` errors, zero-TTFX numeric CSV loading (`FastCSV.jl`), or `aarch64-linux-gnu` C/C++ compilation (`zig-glibc-cc`/`c++`), see [references/termux-zig-and-shims.md](./references/termux-zig-and-shims.md).
+   - For non-`LuxLib` `Sys.cpu_info()` `EACCES` errors, zero-TTFX CSV/NumPy I/O (`FastCSV.jl`, `FastNPY.jl`), `libtermux_mem.so`, or `aarch64-linux-gnu` C/C++ compilation (`zig-glibc-cc`/`c++`), see [references/termux-zig-and-shims.md](./references/termux-zig-and-shims.md).
 
 ## Standard Workflow
 
@@ -77,6 +77,7 @@ Run Julia Scientific Machine Learning workflows cleanly on Termux (`aarch64`, ~7
   - When using the local `~/.julia/dev/LuxLib` Android patch in a package repo, still declare `LuxLib = "1.16.0"` under `[compat]` so `Aqua.test_deps_compat` passes.
   - `Mooncake@0.5.82` works on `Lux.Dense` MLPs and `Lux.Recurrence(LSTMCell)` but fails on `Lux.Conv` (`No rrule!! available for foreigncall` in `NNlib.conv`); see [references/sciml-solver-matrix.md](./references/sciml-solver-matrix.md) for the full `Turing`/`Lux` AD backend matrix.
 - **Cost-gating & checkpointing long mobile benchmarks:** Measure raw gradient latency first and apply the same latency gate (e.g. skip `ForwardDiff` when `> 10 ms/grad`) consistently across **all** iterative workflows (both NUTS *and* VI, not just NUTS), while keeping `ForwardDiff` in 1-eval gradient verification and short raw `Chairmarks` timings. Flush CSV/Markdown outputs after each completed regime or architecture rather than only at script exit so a mid-run cancellation or crash never discards finished results.
+- **`--compile=min` vs `llvmcall` packages:** `Pkg.instantiate()` / precompilation fails with `LoadError: llvmcall requires the compiler` on packages that use `llvmcall` (such as `CSV.jl 1.3.0`) when Julia runs with `--compile=min` (or `julia-sciml-run.sh --compile-min`). Omit `--compile=min` when instantiating or precompiling environments containing `llvmcall`-based dependencies.
 
 ## Verification
 
