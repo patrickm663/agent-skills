@@ -16,6 +16,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -23,9 +24,67 @@ import time
 import uuid
 from io import TextIOWrapper
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
-DEFAULT_TIMEOUT = 60.0
+_UNSET: Any = object()
+
+
+def _is_termux(env: Mapping[str, str] | None = None) -> bool:
+    """Detect Android Termux environment without requiring Termux-only packages."""
+    src = os.environ if env is None else env
+    return bool(src.get("TERMUX_VERSION")) or "/com.termux/" in src.get("PREFIX", "")
+
+
+def resolve_runtime_config(
+    env: Mapping[str, str] | None = None,
+    is_termux: bool | None = None,
+) -> dict[str, Any]:
+    """Resolve Termux-safe defaults with Arch-neutral behaviour elsewhere."""
+    src = os.environ if env is None else env
+    termux = _is_termux(src) if is_termux is None else is_termux
+
+    raw_timeout = src.get("JULIA_MCP_DEFAULT_TIMEOUT", "").strip()
+    if raw_timeout:
+        parsed_timeout = float(raw_timeout)
+        default_timeout: float | None = parsed_timeout if parsed_timeout > 0 else None
+    else:
+        default_timeout = 180.0 if termux else 60.0
+
+    raw_max = src.get("JULIA_MCP_MAX_SESSIONS", "").strip()
+    max_sessions = int(raw_max) if raw_max else (2 if termux else 0)
+
+    raw_idle = src.get("JULIA_MCP_IDLE_TTL", "").strip()
+    idle_ttl = float(raw_idle) if raw_idle else (900.0 if termux else 0.0)
+
+    raw_grace = src.get("JULIA_MCP_SIGINT_GRACE", "").strip()
+    sigint_grace = float(raw_grace) if raw_grace else 3.0
+
+    if "JULIA_MCP_OPT_LEVEL" in src:
+        raw_opt = src["JULIA_MCP_OPT_LEVEL"].strip()
+        lowered = raw_opt.lower()
+        if lowered in ("", "off", "none", "default"):
+            opt_level: str | None = None
+        else:
+            cleaned = raw_opt[2:] if raw_opt.startswith("-O") else raw_opt
+            if cleaned not in ("0", "1", "2", "3"):
+                raise ValueError(
+                    f"Invalid JULIA_MCP_OPT_LEVEL={raw_opt!r} (expected 0-3, off, or empty)"
+                )
+            opt_level = cleaned
+    else:
+        opt_level = "1" if termux else None
+
+    return {
+        "is_termux": termux,
+        "default_timeout": default_timeout,
+        "max_sessions": max_sessions,
+        "idle_ttl": idle_ttl,
+        "sigint_grace": sigint_grace,
+        "opt_level": opt_level,
+    }
+
+
+DEFAULT_TIMEOUT = resolve_runtime_config()["default_timeout"]
 # Longer outputs keep the first 1500 and last 4500 characters; the full text is in the session log.
 MAX_OUTPUT_CHARS = 6000
 DEFAULT_JULIA_ARGS = ("--threads=2", "--startup-file=no")
@@ -152,6 +211,9 @@ class JuliaSession:
         julia_args: tuple[str, ...] = DEFAULT_JULIA_ARGS,
         julia_cmd: str | None = None,
         log_file: TextIOWrapper | None = None,
+        opt_level: str | None = None,
+        sigint_grace: float = 3.0,
+        is_termux: bool | None = None,
     ) -> None:
         self.env_dir = env_dir
         self.sentinel = sentinel
@@ -159,9 +221,28 @@ class JuliaSession:
         self.is_test = is_test
         self.julia_args = julia_args
         self.julia_cmd = julia_cmd
+        self.opt_level = opt_level
+        self.sigint_grace = sigint_grace
+        self.is_termux = _is_termux() if is_termux is None else is_termux
         self.process: asyncio.subprocess.Process | None = None
         self.lock = asyncio.Lock()
+        self.last_used = time.monotonic()
         self._log_file = log_file
+
+    def is_busy(self) -> bool:
+        return self.lock.locked()
+
+    def rss_mib(self) -> float | None:
+        if self.process is None or self.process.returncode is not None:
+            return None
+        try:
+            status = Path(f"/proc/{self.process.pid}/status").read_text(encoding="utf-8")
+        except OSError:
+            return None
+        match = re.search(r"^VmRSS:\s*(\d+)\s*kB", status, flags=re.MULTILINE)
+        if not match:
+            return None
+        return round(int(match.group(1)) / 1024.0, 1)
 
     @property
     def project_path(self) -> str:
@@ -194,17 +275,34 @@ class JuliaSession:
                 )
             executable = resolved
 
+        has_opt_flag = any(
+            a.startswith("-O") or a.startswith("--optimize")
+            for a in (*self.julia_args, *extra_flags)
+        )
+        opt_args = (
+            [f"-O{self.opt_level}"]
+            if self.opt_level is not None and not has_opt_flag
+            else []
+        )
+
         cmd = [
             executable,
             *channel_args,
             *self.julia_args,
             *extra_flags,
+            *opt_args,
             f"--project={self.project_path}",
         ]
+
+        child_env = os.environ.copy()
+        if self.is_termux:
+            child_env.setdefault("OPENBLAS_NUM_THREADS", "1")
+            child_env.setdefault("JULIA_IMAGE_THREADS", "1")
 
         self.process = await asyncio.create_subprocess_exec(
             *cmd,
             cwd=self.env_dir,
+            env=child_env,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -214,8 +312,12 @@ class JuliaSession:
         # Wait for Julia startup readiness
         await self._execute_raw("", timeout=120.0)
 
-        # Auto-load Revise so source edits are picked up automatically
-        await self._execute_raw("try; using Revise; catch; end", timeout=120.0)
+        # Keep SIGINT recoverable for soft timeouts and auto-load Revise
+        await self._execute_raw(
+            "try; Base.exit_on_sigint(false); catch; end; try; using Revise; catch; end",
+            timeout=120.0,
+        )
+        self.last_used = time.monotonic()
 
         if self.init_code:
             marker = "__JULIA_MCP_INIT_ERROR__"
@@ -238,6 +340,7 @@ class JuliaSession:
         async with self.lock:
             if not self.is_alive():
                 raise RuntimeError("Julia session has died unexpectedly")
+            self.last_used = time.monotonic()
             hex_encoded = code.encode("utf-8").hex()
             wrapped = (
                 "try; Revise.revise(); catch; end;"
@@ -249,13 +352,18 @@ class JuliaSession:
                 ts = time.strftime("%H:%M:%S")
                 self._log_file.write(f"[{ts}] julia> {code}\n")
                 self._log_file.flush()
-            output = await self._execute_raw(wrapped, timeout)
+            try:
+                output = await self._execute_raw(wrapped, timeout, soft_interrupt=True)
+            finally:
+                self.last_used = time.monotonic()
             if self._log_file and output:
                 self._log_file.write(f"{output}\n\n")
                 self._log_file.flush()
             return output
 
-    async def _execute_raw(self, code: str, timeout: float | None) -> str:
+    async def _execute_raw(
+        self, code: str, timeout: float | None, *, soft_interrupt: bool = False
+    ) -> str:
         assert self.process is not None
         assert self.process.stdin is not None
         assert self.process.stdout is not None
@@ -274,11 +382,20 @@ class JuliaSession:
             while True:
                 raw = await self.process.stdout.readline()
                 if not raw:
+                    with contextlib.suppress(asyncio.TimeoutError):
+                        await asyncio.wait_for(self.process.wait(), timeout=2.0)
+                    rc = self.process.returncode
                     collected = "\n".join(lines)
-                    raise RuntimeError(
-                        "Julia process died during execution.\n"
-                        f"Output before death:\n{collected}"
-                    )
+                    if rc in (-9, 137):
+                        reason = (
+                            f"Julia process killed by SIGKILL (returncode={rc}) — "
+                            "likely Android LMK / out-of-memory (OOM)."
+                        )
+                    else:
+                        reason = (
+                            f"Julia process died during execution (returncode={rc})."
+                        )
+                    raise RuntimeError(f"{reason}\nOutput before death:\n{collected}")
                 line = raw.decode("utf-8", errors="replace").rstrip("\n").rstrip("\r")
                 if line == self.sentinel:
                     break
@@ -291,6 +408,33 @@ class JuliaSession:
             try:
                 return await asyncio.wait_for(read_until_sentinel(), timeout=timeout)
             except asyncio.TimeoutError:
+                if soft_interrupt and self.sigint_grace > 0 and self.is_alive():
+                    try:
+                        self.process.send_signal(signal.SIGINT)
+                        recovered = await asyncio.wait_for(
+                            read_until_sentinel(), timeout=self.sigint_grace
+                        )
+                        msg = (
+                            f"Execution timed out after {timeout}s and was interrupted "
+                            "via SIGINT (warm session preserved)."
+                        )
+                        if recovered:
+                            msg += f"\n\nOutput before timeout:\n{recovered}"
+                        return msg
+                    except (asyncio.TimeoutError, ProcessLookupError, RuntimeError):
+                        pass
+                    if self.is_alive():
+                        self.process.kill()
+                        await self.process.wait()
+                    partial = "\n".join(lines)
+                    msg = (
+                        f"Execution timed out after {timeout}s; SIGINT did not recover "
+                        f"within {self.sigint_grace}s. Session killed; it will restart "
+                        "on next call."
+                    )
+                    if partial:
+                        msg += f"\n\nOutput before timeout:\n{partial}"
+                    raise RuntimeError(msg)
                 self.process.kill()
                 await self.process.wait()
                 partial = "\n".join(lines)
@@ -315,8 +459,33 @@ class JuliaSession:
 
 
 class SessionManager:
-    def __init__(self, julia_args: tuple[str, ...] = DEFAULT_JULIA_ARGS) -> None:
+    def __init__(
+        self,
+        julia_args: tuple[str, ...] = DEFAULT_JULIA_ARGS,
+        *,
+        max_sessions: int | None = None,
+        idle_ttl: float | None = None,
+        default_timeout: Any = _UNSET,
+        sigint_grace: float | None = None,
+        opt_level: Any = _UNSET,
+        is_termux: bool | None = None,
+    ) -> None:
+        cfg = resolve_runtime_config(is_termux=is_termux)
         self.julia_args = julia_args
+        self.is_termux: bool = cfg["is_termux"]
+        self.max_sessions: int = (
+            cfg["max_sessions"] if max_sessions is None else max_sessions
+        )
+        self.idle_ttl: float = cfg["idle_ttl"] if idle_ttl is None else idle_ttl
+        self.default_timeout: float | None = (
+            cfg["default_timeout"] if default_timeout is _UNSET else default_timeout
+        )
+        self.sigint_grace: float = (
+            cfg["sigint_grace"] if sigint_grace is None else sigint_grace
+        )
+        self.opt_level: str | None = (
+            cfg["opt_level"] if opt_level is _UNSET else opt_level
+        )
         self._sessions: dict[str, JuliaSession] = {}
         self._create_locks: dict[str, asyncio.Lock] = {}
         self._global_lock = asyncio.Lock()
@@ -324,6 +493,63 @@ class SessionManager:
         self._log_dir.mkdir(parents=True, exist_ok=True)
         self._log_files: dict[str, TextIOWrapper] = {}
         atexit.register(self._close_logs)
+
+    async def reap_idle(self) -> list[str]:
+        now = time.monotonic()
+        evicted: list[str] = []
+        for key, session in list(self._sessions.items()):
+            if not session.is_alive():
+                await session.kill()
+                self._sessions.pop(key, None)
+                evicted.append(key)
+                continue
+            if (
+                self.idle_ttl > 0
+                and not session.is_busy()
+                and (now - session.last_used) >= self.idle_ttl
+            ):
+                idle_s = now - session.last_used
+                print(
+                    f"Julia MCP: evicting idle session {session.env_dir} "
+                    f"(idle {idle_s:.0f}s >= {self.idle_ttl:.0f}s)",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                await session.kill()
+                self._sessions.pop(key, None)
+                evicted.append(key)
+        return evicted
+
+    async def _evict_lru_if_needed(self, incoming_key: str) -> list[str]:
+        if self.max_sessions <= 0:
+            return []
+        evicted: list[str] = []
+        while True:
+            live_others = [
+                (key, session)
+                for key, session in self._sessions.items()
+                if key != incoming_key and session.is_alive()
+            ]
+            if len(live_others) < self.max_sessions:
+                break
+            candidates = [
+                (key, session)
+                for key, session in live_others
+                if not session.is_busy()
+            ]
+            if not candidates:
+                break
+            victim_key, victim = min(candidates, key=lambda item: item[1].last_used)
+            print(
+                f"Julia MCP: evicting LRU session {victim.env_dir} "
+                f"(cap={self.max_sessions})",
+                file=sys.stderr,
+                flush=True,
+            )
+            await victim.kill()
+            self._sessions.pop(victim_key, None)
+            evicted.append(victim_key)
+        return evicted
 
     def _get_log_file(self, key: str) -> TextIOWrapper:
         if key not in self._log_files:
@@ -372,6 +598,9 @@ class SessionManager:
                 await self._sessions[key].kill()
                 del self._sessions[key]
 
+            await self.reap_idle()
+            await self._evict_lru_if_needed(key)
+
             sentinel = f"__JULIA_MCP_{uuid.uuid4().hex}__"
             is_temp = env_path is None
             if is_temp:
@@ -390,6 +619,9 @@ class SessionManager:
                 julia_args=self.julia_args,
                 julia_cmd=julia_cmd,
                 log_file=self._get_log_file(key),
+                opt_level=self.opt_level,
+                sigint_grace=self.sigint_grace,
+                is_termux=self.is_termux,
             )
             try:
                 await session.start()
@@ -408,13 +640,18 @@ class SessionManager:
         return False
 
     def list_sessions(self) -> list[dict[str, Any]]:
+        now = time.monotonic()
         result: list[dict[str, Any]] = []
         for key, session in self._sessions.items():
             info: dict[str, Any] = {
                 "env_path": session.env_dir,
                 "alive": session.is_alive(),
                 "temp": session.is_temp,
+                "idle_s": round(max(0.0, now - session.last_used), 1),
             }
+            rss = session.rss_mib()
+            if rss is not None:
+                info["rss_mib"] = rss
             if session.julia_cmd is not None:
                 info["julia_cmd"] = session.julia_cmd
             if key in self._log_files:
@@ -450,7 +687,7 @@ TOOLS_SPEC: list[dict[str, Any]] = [
                 },
                 "timeout": {
                     "type": ["number", "null"],
-                    "description": "Timeout in seconds (default: 60). Auto-disabled for Pkg operations or <= 0.",
+                    "description": "Timeout in seconds (default: 180 on Termux, 60 elsewhere; or JULIA_MCP_DEFAULT_TIMEOUT). Auto-disabled for Pkg operations or <= 0.",
                 },
                 "julia_cmd": {
                     "type": ["string", "null"],
@@ -503,7 +740,7 @@ async def call_julia_eval(manager: SessionManager, args: dict[str, Any]) -> str:
 
     if timeout is None:
         effective_timeout: float | None = (
-            None if PKG_PATTERN.search(code) else DEFAULT_TIMEOUT
+            None if PKG_PATTERN.search(code) else manager.default_timeout
         )
     else:
         effective_timeout = float(timeout) if timeout > 0 else None
@@ -552,9 +789,11 @@ async def call_julia_list_sessions(manager: SessionManager) -> str:
     for s in sessions:
         status = "alive" if s["alive"] else "dead"
         label = f"{s['env_path']} (temp)" if s["temp"] else s["env_path"]
+        rss = f" rss={s['rss_mib']:.1f}MiB" if s.get("rss_mib") is not None else ""
+        idle = f" idle={s['idle_s']:.0f}s" if s.get("idle_s") is not None else ""
         julia = f" julia_cmd={s['julia_cmd']}" if "julia_cmd" in s else ""
         log = f" log={s['log_file']}" if "log_file" in s else ""
-        lines.append(f"  {label}: {status}{julia}{log}")
+        lines.append(f"  {label}: {status}{rss}{idle}{julia}{log}")
     return "Active Julia sessions:\n" + "\n".join(lines)
 
 
@@ -733,13 +972,27 @@ class StdioMCPServer:
                 await self.handle_message(msg)
 
 
+async def _idle_sweeper(manager: SessionManager) -> None:
+    interval = max(1.0, min(60.0, manager.idle_ttl / 2.0))
+    while True:
+        await asyncio.sleep(interval)
+        await manager.reap_idle()
+
+
 async def _run(julia_args: tuple[str, ...]) -> None:
     manager = SessionManager(julia_args=julia_args)
     server = StdioMCPServer(manager)
     print(f"Julia MCP log directory: {manager._log_dir}", file=sys.stderr, flush=True)
+    sweeper: asyncio.Task[None] | None = None
+    if manager.idle_ttl > 0:
+        sweeper = asyncio.create_task(_idle_sweeper(manager))
     try:
         await server.serve()
     finally:
+        if sweeper is not None:
+            sweeper.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await sweeper
         await manager.shutdown()
 
 
