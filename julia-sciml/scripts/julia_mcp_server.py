@@ -146,6 +146,9 @@ def resolve_runtime_config(
     raw_trim_rss = src.get("JULIA_MCP_TRIM_RSS_MIB", "").strip()
     trim_rss_mib = float(raw_trim_rss) if raw_trim_rss else (900.0 if termux else 0.0)
 
+    raw_trim_frag = src.get("JULIA_MCP_TRIM_FRAG_MIB", "").strip()
+    trim_frag_mib = float(raw_trim_frag) if raw_trim_frag else (64.0 if termux else 0.0)
+
     raw_grace = src.get("JULIA_MCP_SIGINT_GRACE", "").strip()
     sigint_grace = float(raw_grace) if raw_grace else 3.0
 
@@ -197,6 +200,7 @@ def resolve_runtime_config(
         "idle_ttl": idle_ttl,
         "idle_trim_ttl": idle_trim_ttl,
         "trim_rss_mib": trim_rss_mib,
+        "trim_frag_mib": trim_frag_mib,
         "sigint_grace": sigint_grace,
         "heap_size_hint": heap_size_hint,
         "opt_level": opt_level,
@@ -337,6 +341,7 @@ class JuliaSession:
         opt_level: str | None = None,
         heap_size_hint: str | None = None,
         trim_rss_mib: float = 0.0,
+        trim_frag_mib: float = 0.0,
         sigint_grace: float = 3.0,
         big_cores: bool | None = None,
         is_termux: bool | None = None,
@@ -350,6 +355,7 @@ class JuliaSession:
         self.opt_level = opt_level
         self.heap_size_hint = heap_size_hint
         self.trim_rss_mib = trim_rss_mib
+        self.trim_frag_mib = trim_frag_mib
         self.sigint_grace = sigint_grace
         self.is_termux = _is_termux() if is_termux is None else is_termux
         self.big_cores = self.is_termux if big_cores is None else big_cores
@@ -513,25 +519,52 @@ class JuliaSession:
             if self.trim_rss_mib > 0 and self.is_alive():
                 rss_before = self.rss_mib()
                 if rss_before is not None and rss_before >= self.trim_rss_mib:
-                    trim_code = (
-                        "GC.gc(true); "
-                        "try; ccall(:malloc_trim, Cint, (Csize_t,), 0); catch; end; "
-                        "nothing"
-                    )
-                    try:
-                        await self._execute_raw(trim_code, timeout=30.0, soft_interrupt=True)
-                        self._trimmed_since_use = True
-                        rss_after = self.rss_mib()
-                        if rss_after is not None:
-                            print(
-                                f"Julia MCP: high-watermark trim {self.env_dir} "
-                                f"(RSS {rss_before:.1f} -> {rss_after:.1f} MiB, "
-                                f"threshold={self.trim_rss_mib:.0f} MiB)",
-                                file=sys.stderr,
-                                flush=True,
-                            )
-                    except RuntimeError:
-                        pass
+                    mem_so = Path.home() / ".local" / "lib" / "libtermux_mem.so"
+                    arena_only_trimmed = False
+                    if self.trim_frag_mib > 0 and mem_so.is_file():
+                        frag_bytes = int(round(self.trim_frag_mib * 1024.0 * 1024.0))
+                        frag_code = (
+                            "using Libdl; "
+                            f'let _h = dlopen("{mem_so}"); '
+                            "try; _b = Ref{UInt64}(0); _a = Ref{UInt64}(0); "
+                            f"ccall(dlsym(_h, :termux_trim_if_fragmented), Int32, (UInt64, Ptr{{UInt64}}, Ptr{{UInt64}}), UInt64({frag_bytes}), _b, _a); "
+                            "finally; dlclose(_h); end; end; nothing"
+                        )
+                        try:
+                            await self._execute_raw(frag_code, timeout=15.0, soft_interrupt=True)
+                            rss_mid = self.rss_mib()
+                            if rss_mid is not None and rss_mid < self.trim_rss_mib:
+                                arena_only_trimmed = True
+                                self._trimmed_since_use = True
+                                print(
+                                    f"Julia MCP: arena-only trim {self.env_dir} "
+                                    f"(RSS {rss_before:.1f} -> {rss_mid:.1f} MiB, "
+                                    f"frag_threshold={self.trim_frag_mib:.0f} MiB)",
+                                    file=sys.stderr,
+                                    flush=True,
+                                )
+                        except RuntimeError:
+                            pass
+                    if not arena_only_trimmed:
+                        trim_code = (
+                            "GC.gc(true); "
+                            "try; ccall(:malloc_trim, Cint, (Csize_t,), 0); catch; end; "
+                            "nothing"
+                        )
+                        try:
+                            await self._execute_raw(trim_code, timeout=30.0, soft_interrupt=True)
+                            self._trimmed_since_use = True
+                            rss_after = self.rss_mib()
+                            if rss_after is not None:
+                                print(
+                                    f"Julia MCP: high-watermark trim {self.env_dir} "
+                                    f"(RSS {rss_before:.1f} -> {rss_after:.1f} MiB, "
+                                    f"threshold={self.trim_rss_mib:.0f} MiB)",
+                                    file=sys.stderr,
+                                    flush=True,
+                                )
+                        except RuntimeError:
+                            pass
             return output
 
     async def _execute_raw(
@@ -660,6 +693,7 @@ class SessionManager:
         idle_ttl: float | None = None,
         idle_trim_ttl: float | None = None,
         trim_rss_mib: float | None = None,
+        trim_frag_mib: float | None = None,
         default_timeout: Any = _UNSET,
         sigint_grace: float | None = None,
         heap_size_hint: Any = _UNSET,
@@ -679,6 +713,9 @@ class SessionManager:
         )
         self.trim_rss_mib: float = (
             cfg["trim_rss_mib"] if trim_rss_mib is None else trim_rss_mib
+        )
+        self.trim_frag_mib: float = (
+            cfg["trim_frag_mib"] if trim_frag_mib is None else trim_frag_mib
         )
         self.default_timeout: float | None = (
             cfg["default_timeout"] if default_timeout is _UNSET else default_timeout
@@ -844,6 +881,7 @@ class SessionManager:
                 opt_level=self.opt_level,
                 heap_size_hint=self.heap_size_hint,
                 trim_rss_mib=self.trim_rss_mib,
+                trim_frag_mib=self.trim_frag_mib,
                 sigint_grace=self.sigint_grace,
                 big_cores=self.big_cores,
                 is_termux=self.is_termux,
