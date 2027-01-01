@@ -35,6 +35,88 @@ def _is_termux(env: Mapping[str, str] | None = None) -> bool:
     return bool(src.get("TERMUX_VERSION")) or "/com.termux/" in src.get("PREFIX", "")
 
 
+def _parse_cpu_list(spec: str) -> set[int]:
+    """Parse a Linux cpulist string such as '0-7' or '0,2-3'."""
+    cpus: set[int] = set()
+    for part in spec.strip().split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            start_s, end_s = part.split("-", 1)
+            start, end = int(start_s), int(end_s)
+            if end >= start:
+                cpus.update(range(start, end + 1))
+        else:
+            cpus.add(int(part))
+    return cpus
+
+
+def _detect_big_cores(
+    cpu_root: Path = Path("/sys/devices/system/cpu"),
+    status_path: Path = Path("/proc/self/status"),
+) -> list[int]:
+    """Return sorted big-core IDs on heterogeneous CPUs, or [] if uniform/unavailable."""
+    freqs: dict[int, int] = {}
+    if not cpu_root.is_dir():
+        return []
+    for entry in cpu_root.iterdir():
+        match = re.fullmatch(r"cpu(\d+)", entry.name)
+        if not match:
+            continue
+        freq_file = entry / "cpufreq" / "cpuinfo_max_freq"
+        try:
+            freqs[int(match.group(1))] = int(freq_file.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            continue
+    if len(freqs) < 2 or len(set(freqs.values())) <= 1:
+        return []
+    peak = max(freqs.values())
+    big = {cpu for cpu, freq in freqs.items() if freq == peak}
+    try:
+        status = status_path.read_text(encoding="utf-8")
+        allowed_match = re.search(r"^Cpus_allowed_list:\s*(\S+)", status, re.MULTILINE)
+        if allowed_match:
+            allowed = _parse_cpu_list(allowed_match.group(1))
+            big &= allowed
+    except (OSError, ValueError):
+        pass
+    return sorted(big)
+
+
+def _parse_thread_spec(spec: str) -> int:
+    cleaned = spec.strip().lower()
+    if not cleaned:
+        return 2
+    if "auto" in cleaned:
+        return 999
+    total = 0
+    for part in cleaned.split(","):
+        try:
+            total += int(part.strip())
+        except ValueError:
+            return 2
+    return total if total > 0 else 2
+
+
+def _requested_threads(args: tuple[str, ...], env: Mapping[str, str]) -> int:
+    spec: str | None = None
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg.startswith("--threads="):
+            spec = arg.split("=", 1)[1]
+        elif arg in ("--threads", "-t") and i + 1 < len(args):
+            spec = args[i + 1]
+            i += 1
+        elif arg.startswith("-t") and len(arg) > 2:
+            spec = arg[2:]
+        i += 1
+    if spec is None:
+        spec = env.get("JULIA_NUM_THREADS", "")
+    return _parse_thread_spec(spec)
+
+
 def resolve_runtime_config(
     env: Mapping[str, str] | None = None,
     is_termux: bool | None = None,
@@ -85,6 +167,12 @@ def resolve_runtime_config(
     else:
         opt_level = "1" if termux else None
 
+    if "JULIA_MCP_BIG_CORES" in src:
+        raw_big = src["JULIA_MCP_BIG_CORES"].strip().lower()
+        big_cores = raw_big in ("1", "true", "yes", "on")
+    else:
+        big_cores = termux
+
     return {
         "is_termux": termux,
         "default_timeout": default_timeout,
@@ -94,6 +182,7 @@ def resolve_runtime_config(
         "sigint_grace": sigint_grace,
         "heap_size_hint": heap_size_hint,
         "opt_level": opt_level,
+        "big_cores": big_cores,
     }
 
 
@@ -227,6 +316,7 @@ class JuliaSession:
         opt_level: str | None = None,
         heap_size_hint: str | None = None,
         sigint_grace: float = 3.0,
+        big_cores: bool | None = None,
         is_termux: bool | None = None,
     ) -> None:
         self.env_dir = env_dir
@@ -239,6 +329,7 @@ class JuliaSession:
         self.heap_size_hint = heap_size_hint
         self.sigint_grace = sigint_grace
         self.is_termux = _is_termux() if is_termux is None else is_termux
+        self.big_cores = self.is_termux if big_cores is None else big_cores
         self.process: asyncio.subprocess.Process | None = None
         self.lock = asyncio.Lock()
         self.last_used = time.monotonic()
@@ -322,10 +413,18 @@ class JuliaSession:
         ]
 
         child_env = os.environ.copy()
+        child_env.setdefault("NO_COLOR", "1")
+        child_env.setdefault("TERM", "dumb")
         if self.is_termux:
             child_env.setdefault("OPENBLAS_NUM_THREADS", "1")
             child_env.setdefault("JULIA_IMAGE_THREADS", "1")
             child_env.setdefault("MALLOC_ARENA_MAX", "2")
+
+        if self.big_cores and shutil.which("taskset"):
+            cores = _detect_big_cores()
+            nthreads = _requested_threads((*self.julia_args, *extra_flags), child_env)
+            if cores and nthreads <= len(cores):
+                cmd = ["taskset", "-c", ",".join(map(str, cores)), *cmd]
 
         self.process = await asyncio.create_subprocess_exec(
             *cmd,
@@ -519,6 +618,7 @@ class SessionManager:
         sigint_grace: float | None = None,
         heap_size_hint: Any = _UNSET,
         opt_level: Any = _UNSET,
+        big_cores: bool | None = None,
         is_termux: bool | None = None,
     ) -> None:
         cfg = resolve_runtime_config(is_termux=is_termux)
@@ -543,6 +643,7 @@ class SessionManager:
         self.opt_level: str | None = (
             cfg["opt_level"] if opt_level is _UNSET else opt_level
         )
+        self.big_cores: bool = cfg["big_cores"] if big_cores is None else big_cores
         self._sessions: dict[str, JuliaSession] = {}
         self._create_locks: dict[str, asyncio.Lock] = {}
         self._global_lock = asyncio.Lock()
@@ -694,6 +795,7 @@ class SessionManager:
                 opt_level=self.opt_level,
                 heap_size_hint=self.heap_size_hint,
                 sigint_grace=self.sigint_grace,
+                big_cores=self.big_cores,
                 is_termux=self.is_termux,
             )
             try:

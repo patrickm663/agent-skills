@@ -24,7 +24,7 @@ COLD_GATE_ALLOW = re.compile(
     re.IGNORECASE,
 )
 NOISY_PKG = re.compile(
-    r"\bjulia\b.*Pkg\.(add|up|update|resolve|instantiate|precompile|rm|develop)\s*\(",
+    r"\bjulia\b.*Pkg\.(add|up|update|resolve|instantiate|precompile|rm|develop|gc)\s*\(",
     re.IGNORECASE | re.DOTALL,
 )
 HAS_LOG_REDIRECT = re.compile(
@@ -96,7 +96,7 @@ def main() -> None:
         quiet_pkg = Path(__file__).resolve().parent / "quiet_pkg.jl"
         deny(
             "Blocked unredirected Pkg stdout dump. Run "
-            f"`julia --project=. {quiet_pkg} <action> [pkgs...]` "
+            f"`julia --compile=min --startup-file=no --project=. {quiet_pkg} <action> [pkgs...]` "
             f"or pass `io=open(\"{log_path}\", \"w\")`.",
             agent,
         )

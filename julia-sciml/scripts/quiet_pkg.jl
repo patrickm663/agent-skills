@@ -48,7 +48,7 @@ end
 """
     run_pkg(action::Symbol, pkgs::AbstractVector{<:AbstractString}=String[])
 
-Execute a Pkg mutation (`:add`, `:rm`, `:up`, `:resolve`, `:instantiate`, `:precompile`, `:status`)
+Execute a Pkg mutation (`:add`, `:rm`, `:up`, `:resolve`, `:instantiate`, `:precompile`, `:gc`, `:status`)
 with stdout, stderr, and Pkg IO redirected to `\$JULIA_SCIML_LOG_DIR/pkg-*.log` (default `<tempdir>/julia-sciml-logs`).
 """
 function run_pkg(action::Symbol, pkgs::AbstractVector{<:AbstractString}=String[])
@@ -85,6 +85,8 @@ function run_pkg(action::Symbol, pkgs::AbstractVector{<:AbstractString}=String[]
                     Pkg.instantiate(; io=io)
                 elseif action == :precompile
                     isempty(pkgs) ? Pkg.precompile(; io=io) : Pkg.precompile(collect(String, pkgs); io=io)
+                elseif action == :gc
+                    Pkg.gc(; io=io)
                 else
                     error("Unsupported action: $action")
                 end
@@ -112,13 +114,14 @@ up(pkgs::AbstractVector{<:AbstractString}=String[]) = run_pkg(:up, pkgs)
 resolve() = run_pkg(:resolve)
 instantiate() = run_pkg(:instantiate)
 precompile(pkgs::AbstractVector{<:AbstractString}=String[]) = run_pkg(:precompile, pkgs)
+gc() = run_pkg(:gc)
 status() = run_pkg(:status)
 
 end # module
 
 if abspath(PROGRAM_FILE) == @__FILE__
     if isempty(ARGS)
-        println(stderr, "Usage: julia --project=. quiet_pkg.jl <add|rm|up|resolve|instantiate|precompile|status> [pkgs...]")
+        println(stderr, "Usage: julia --compile=min --startup-file=no --project=. quiet_pkg.jl <add|rm|up|resolve|instantiate|precompile|gc|status> [pkgs...]")
         exit(2)
     end
     QuietPkg.run_pkg(Symbol(ARGS[1]), ARGS[2:end])
