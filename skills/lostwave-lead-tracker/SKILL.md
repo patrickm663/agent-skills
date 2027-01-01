@@ -19,6 +19,7 @@ Keep long-running lostwave and lost-media searches disciplined—separating prim
    - `unverified_lore`: Discord/Reddit/YouTube comments lacking a verifiable primary source.
 2. **Track strict statuses**: `unverified` | `active` | `contacted` | `debunked` | `confirmed`.
 3. **Mandatory duplicate-outreach check**: Before drafting *any* email or DM to a musician, studio engineer, label, or DJ, ALWAYS run `check-contact` against the case directory to verify nobody has already contacted them.
+4. **Enforce hard exclusion pre-filtering**: Before presenting or researching candidate artists, filter candidates against known hard constraints (vocalist gender/style, era, genre, and already-debunked entries) so obvious mismatches never pollute the shortlist.
 
 ## CLI Workflow (`scripts/lead_log.py`)
 
