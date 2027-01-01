@@ -11,7 +11,7 @@
 - Termux `clang` targets Android bionic (`aarch64-linux-android`), which clashes with glibc Julia.
 - Use `zig cc -target aarch64-linux-gnu.2.28 -mcpu=cortex_a76` (`~/research/JuliaTermux/zig/zig-glibc-cc` and `zig-glibc-c++`) to compile C/C++ `.so` libraries for `ccall` or link against `libjulia.so.1.13`.
 - Pass `-Wno-nullability-completeness` when compiling against `julia.h` to suppress >1,000 clang nullability warnings.
-- For zero-TTFX numeric CSV loading without `CSV.jl`/`DataFrames.jl`, use `~/research/JuliaTermux/zig/FastCSV.jl` (`libtermux_fast_csv.so`, 38 KiB; 155 ms / 6.1 MiB on 100k×8 CSV vs 425 ms / 110.2 MiB pure-Julia `split`+`parse`).
+- For zero-TTFX numeric CSV loading without `CSV.jl`/`DataFrames.jl`, use standalone [`FastCSV.jl`](https://github.com/patrickm663/FastCSV.jl) at `~/research/FastCSV.jl` (built via `Pkg.build("FastCSV")` into `deps/usr/lib/libfast_csv.so`, 38 KiB; 199 ms / 6.1 MiB on 100k×8 CSV vs 496 ms / 110.2 MiB pure-Julia `split`+`parse`).
 
 ## Zig 0.17 pitfalls
 
