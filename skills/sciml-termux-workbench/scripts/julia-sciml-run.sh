@@ -8,6 +8,8 @@ export PATH="$HOME/.local/bin:$PATH"
 PROJECT=""
 THREADS="${JULIA_NUM_THREADS:-2}"
 PRECOMPILE_TASKS="${JULIA_NUM_PRECOMPILE_TASKS:-1}"
+OPENBLAS_THREADS="${OPENBLAS_NUM_THREADS:-1}"
+IMAGE_THREADS="${JULIA_IMAGE_THREADS:-1}"
 HEAP_HINT="1500M"
 WAKE_LOCK=0
 EVAL_EXPR=""
@@ -121,6 +123,8 @@ fi
 
 export JULIA_NUM_THREADS="$THREADS"
 export JULIA_NUM_PRECOMPILE_TASKS="$PRECOMPILE_TASKS"
+export OPENBLAS_NUM_THREADS="$OPENBLAS_THREADS"
+export JULIA_IMAGE_THREADS="$IMAGE_THREADS"
 export GKSwstype="${GKSwstype:-100}"
 
 CMD=("$JULIA_BIN" "--heap-size-hint=$HEAP_HINT")
@@ -147,5 +151,5 @@ STATUS=$?
 set -e
 ELAPSED="$(python3 -c "import time; print(f'{(time.monotonic_ns() - $START_NS) / 1e9:.2f}s')")"
 
-echo "[julia-sciml-run] exit=$STATUS elapsed=$ELAPSED threads=$THREADS precompile_tasks=$PRECOMPILE_TASKS heap=$HEAP_HINT" >&2
+echo "[julia-sciml-run] exit=$STATUS elapsed=$ELAPSED threads=$THREADS precompile_tasks=$PRECOMPILE_TASKS blas_threads=$OPENBLAS_THREADS image_threads=$IMAGE_THREADS heap=$HEAP_HINT" >&2
 exit "$STATUS"
